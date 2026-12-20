@@ -1,0 +1,6 @@
+# HexStrider: ROBOTIS U2D2 (FTDI FT232H, USB 0403:6014)
+# - /dev/ttyDXL link, readable by any user
+# - keep ModemManager away from it
+# - FTDI latency timer 1 ms (the default 16 ms makes every servo-bus cycle slow; HexStrider warns if it is not 1)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6014", SYMLINK+="ttyDXL", MODE="0666", ENV{ID_MM_DEVICE_IGNORE}="1"
+ACTION=="add", SUBSYSTEM=="usb-serial", DRIVER=="ftdi_sio", ATTR{idVendor}=="0403", ATTR{idProduct}=="6014", ATTR{latency_timer}="1"

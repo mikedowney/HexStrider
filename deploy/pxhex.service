@@ -1,0 +1,16 @@
+[Unit]
+Description=HexStrider hexapod controller (web UI on port 8080)
+After=bluetooth.target network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=/usr/bin/python3 -u run.py --hardware
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
