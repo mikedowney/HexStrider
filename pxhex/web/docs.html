@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HexStrider documentation</title>
+<style>
+:root{
+  --bg:#12151a; --panel:#1a1f27; --panel2:#222934; --line:#2e3744; --text:#e6e9ee; --dim:#8b96a5;
+  --ok:#3ecf8e; --warn:#f5a524; --bad:#ef4b5b; --accent:#4c9eff; --left:#4c9eff; --right:#c78bff;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+#wrap{display:flex;align-items:flex-start;max-width:1280px;margin:0 auto}
+nav{position:sticky;top:0;align-self:flex-start;width:250px;flex:none;height:100vh;overflow:auto;padding:18px 14px;border-right:1px solid var(--line);font-size:13px}
+nav h2{font-size:13px;margin:0 0 4px;color:var(--text)}
+nav a{display:block;padding:3px 8px;color:var(--dim);text-decoration:none;border-radius:4px}
+nav a:hover{background:var(--panel2);color:var(--text)}
+nav a.sub{padding-left:20px;font-size:12px}
+nav .back{display:block;margin-bottom:12px;padding:6px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;color:var(--text);text-align:center}
+main{flex:1;min-width:0;padding:22px 34px 80px}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:21px;margin:42px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:26px 0 6px;color:#fff}
+h4{font-size:14px;margin:18px 0 4px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+p{margin:8px 0}
+.sub{color:var(--dim)}
+code,pre,.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+code{background:var(--panel2);padding:1px 5px;border-radius:4px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto;line-height:1.5}
+pre code{background:none;padding:0}
+table{border-collapse:collapse;margin:10px 0;font-size:13.5px;width:100%}
+th,td{border:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:top}
+th{background:var(--panel2);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.box{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:8px 14px;margin:14px 0}
+.box.warn{border-left-color:var(--warn)}
+.box.bad{border-left-color:var(--bad)}
+.box.ok{border-left-color:var(--ok)}
+.eq{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 16px;margin:10px 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.8;overflow:auto;white-space:pre}
+figure{margin:16px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+figure svg{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{font-size:12.5px;color:var(--dim);margin-top:6px;text-align:center}
+.pill{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;background:var(--panel2);border:1px solid var(--line)}
+ul,ol{padding-left:22px}
+li{margin:3px 0}
+.toc2{columns:2;font-size:14px}
+@media (max-width:900px){nav{display:none}main{padding:16px}.toc2{columns:1}}
+@media print{nav{display:none}body{background:#fff;color:#000}.box,pre,.eq,figure,th{background:#f4f4f4;color:#000}}
+svg text{font-family:system-ui,sans-serif}
+</style>
+</head>
+<body>
+<div id="wrap">
+<nav>
+  <a class="back" href="/">&larr; back to the controller</a>
+  <h2>Contents</h2>
+  <a href="#overview">1 Overview</a>
+  <a href="#hardware">2 Hardware and mechanical design</a>
+  <a class="sub" href="#body">Body and leg layout</a>
+  <a class="sub" href="#leg">Leg dimensions</a>
+  <a class="sub" href="#servos">Servos and wiring</a>
+  <a class="sub" href="#compute">Computer, bus, power</a>
+  <a href="#frames">3 Coordinate frames</a>
+  <a href="#ik">4 Leg kinematics (FK and IK)</a>
+  <a class="sub" href="#fk">Forward kinematics</a>
+  <a class="sub" href="#ikderive">Inverse kinematics</a>
+  <a class="sub" href="#example">Worked example</a>
+  <a class="sub" href="#reach">Reach and standing poses</a>
+  <a href="#body-ik">5 Body pose and the foot pipeline</a>
+  <a href="#limits">6 Joint limits and stop margins</a>
+  <a href="#gait">7 Gait engine</a>
+  <a href="#control">8 Control loop and state machine</a>
+  <a href="#stand">9 Stand-up, re-plant, current balance</a>
+  <a href="#driver">10 Servo driver</a>
+  <a href="#gui">11 Web GUI, API and gamepad</a>
+  <a href="#deploy">12 Installation and operation</a>
+  <a href="#config">13 Configuration reference</a>
+  <a href="#safety">14 Safety design</a>
+  <a href="#tests">15 Tests and tools</a>
+  <a href="#todo">16 Known issues and open items</a>
+  <a href="#history">17 Version history</a>
+</nav>
+<main>
+
+<h1>HexStrider documentation</h1>
+<div class="sub"><b>HexStrider</b> (internal name <code>pxhex</code>: the folder, the <code>pxhex.service</code> unit and <code>~/.pxhex</code> keep that name) is the controller for the PhantomX Hexapod MK-IV with custom printed legs ("pxmark4"). Plain Python 3 (standard library only), runs on a Raspberry Pi 4, drives 18 Dynamixel XL430-W250 servos, operated from a web browser or a Bluetooth gamepad. This page is served by the robot itself (<code>/docs</code>), so it works without internet. All lengths are millimetres, all angles degrees unless a formula says radians.</div>
+
+<div class="box"><b>Where things stand.</b> Real-robot standing, walking, the new stand-up sequence, current balancing, boot-time start and the Shut down button are all in use. The software replaced the Interbotix ROS1 stack. Open items are listed in <a href="#todo">section 16</a>.</div>
+
+<!-- ======================================================== 1 -->
+<h2 id="overview">1 Overview</h2>
+<p>pxhex does everything the old Interbotix stack did for this robot, in one small program with no ROS: it turns joystick or keyboard commands into walking, keeps the legs inside their mechanical limits, talks to the servos, and serves a web page with a live 3D view, telemetry and controls.</p>
+<table>
+<tr><th>Layer</th><th>File</th><th>What it does</th></tr>
+<tr><td>Entry point</td><td><code>run.py</code></td><td>Reads <code>config.json</code>, builds the driver, starts the control loop thread, the web server, the gamepad reader, and handles shutdown.</td></tr>
+<tr><td>Kinematics</td><td><code>pxhex/kinematics.py</code></td><td>Leg forward/inverse kinematics, frames, body pose transforms, joint limits.</td></tr>
+<tr><td>Gait</td><td><code>pxhex/gait.py</code></td><td>Tripod, ripple and wave gaits: foot targets from a velocity command.</td></tr>
+<tr><td>Robot</td><td><code>pxhex/robot.py</code></td><td>State machine, stand-up sequence, foot settle, current balancing, safety layer, telemetry snapshot.</td></tr>
+<tr><td>Drivers</td><td><code>pxhex/drivers.py</code>, <code>hwdriver.py</code>, <code>dynamixel.py</code>, <code>simbus.py</code></td><td>Simulated servos; the real Dynamixel Protocol 2.0 driver; the serial bus; an emulated servo bus for testing the real driver code.</td></tr>
+<tr><td>Interface</td><td><code>pxhex/server.py</code>, <code>pxhex/web/index.html</code>, <code>gamepad.py</code></td><td>HTTP + server-sent events, the single-page UI, the Bluetooth pad reader.</td></tr>
+<tr><td>Extras</td><td><code>battery.py</code>, <code>beep.py</code>, <code>hwtest.py</code></td><td>LiPo charge estimate, audio beeps, bench tool for the real servos.</td></tr>
+</table>
+<p>Data flow, once per 20 ms:</p>
+<figure>
+<svg viewBox="0 0 900 150" width="900" role="img" aria-label="control loop pipeline">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8b96a5"/></marker></defs>
+  <g font-size="12" fill="#e6e9ee" text-anchor="middle">
+    <rect x="5" y="40" width="110" height="60" rx="8" fill="#222934" stroke="#4c9eff"/><text x="60" y="66">browser / pad</text><text x="60" y="82" fill="#8b96a5">move x,y,w</text>
+    <rect x="145" y="40" width="110" height="60" rx="8" fill="#222934" stroke="#2e3744"/><text x="200" y="66">gait engine</text><text x="200" y="82" fill="#8b96a5">feet in frame F</text>
+    <rect x="285" y="40" width="110" height="60" rx="8" fill="#222934" stroke="#2e3744"/><text x="340" y="66">trims, settle</text><text x="340" y="82" fill="#8b96a5">foot z offsets</text>
+    <rect x="425" y="40" width="110" height="60" rx="8" fill="#222934" stroke="#2e3744"/><text x="480" y="66">body pose + IK</text><text x="480" y="82" fill="#8b96a5">18 joint angles</text>
+    <rect x="565" y="40" width="110" height="60" rx="8" fill="#222934" stroke="#2e3744"/><text x="620" y="66">speed limiter</text><text x="620" y="82" fill="#8b96a5">250 deg/s</text>
+    <rect x="705" y="40" width="110" height="60" rx="8" fill="#222934" stroke="#3ecf8e"/><text x="760" y="66">servo driver</text><text x="760" y="82" fill="#8b96a5">1 sync write</text>
+    <rect x="825" y="40" width="72" height="60" rx="8" fill="#222934" stroke="#f5a524"/><text x="861" y="66">18 servos</text><text x="861" y="82" fill="#8b96a5">XL430</text>
+  </g>
+  <g stroke="#8b96a5" stroke-width="1.5" marker-end="url(#ar)" fill="none">
+    <path d="M115,70 H143"/><path d="M255,70 H283"/><path d="M395,70 H423"/><path d="M535,70 H563"/><path d="M675,70 H703"/><path d="M815,70 H823"/>
+  </g>
+  <text x="450" y="130" font-size="12" fill="#8b96a5" text-anchor="middle">every tick the driver also does one sync READ (position, current, voltage, temperature of all 18 servos), which feeds the telemetry and the current balancing</text>
+</svg>
+<figcaption>Control pipeline. Commands expire after 0.5 s (watchdog), so a lost connection stops the robot.</figcaption>
+</figure>
+
+<!-- ======================================================== 2 -->
+<h2 id="hardware">2 Hardware and mechanical design</h2>
+
+<h3 id="body">2.1 Body and leg layout</h3>
+<p>Six identical legs, three per side. The hips sit at the corners and the middle of a hexagonal body plate. Each leg has three joints: <b>coxa</b> (yaw about a vertical axis), <b>femur</b> and <b>tibia</b> (pitch about horizontal axes). The femur and tibia joints are the same servo model on the same bus; only the geometry and the direction bit differ.</p>
+<figure>
+<svg viewBox="0 0 700 640" width="640" role="img" aria-label="top view of the hexapod">
+  <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e6e9ee"/></marker></defs>
+  <rect width="700" height="640" fill="none"/>
+  <!-- body hexagon (hips) ; centre (350,320) ; px = 350 - y, py = 320 - x ; scale 1.2 -->
+  <polygon points="272,170 428,170 470,320 428,470 272,470 230,320" fill="#222934" stroke="#2e3744" stroke-width="2"/>
+    <g stroke-width="5" stroke-linecap="round" fill="none">
+    <line x1="272" y1="170" x2="134" y2="32"  stroke="#4c9eff"/>
+    <line x1="230" y1="320" x2="34"  y2="320" stroke="#4c9eff"/>
+    <line x1="272" y1="470" x2="134" y2="608" stroke="#4c9eff"/>
+    <line x1="428" y1="170" x2="566" y2="32"  stroke="#c78bff"/>
+    <line x1="470" y1="320" x2="666" y2="320" stroke="#c78bff"/>
+    <line x1="428" y1="470" x2="566" y2="608" stroke="#c78bff"/>
+  </g>
+  <g fill="#e6e9ee" stroke="#12151a" stroke-width="2">
+    <circle cx="272" cy="170" r="7"/><circle cx="230" cy="320" r="7"/><circle cx="272" cy="470" r="7"/>
+    <circle cx="428" cy="170" r="7"/><circle cx="470" cy="320" r="7"/><circle cx="428" cy="470" r="7"/>
+  </g>
+  <g fill="#12151a" stroke="#e6e9ee"><circle cx="134" cy="32" r="6"/><circle cx="34" cy="320" r="6"/><circle cx="134" cy="608" r="6"/><circle cx="566" cy="32" r="6"/><circle cx="666" cy="320" r="6"/><circle cx="566" cy="608" r="6"/></g>
+  <g font-size="12" fill="#e6e9ee">
+    <text x="150" y="24">left_front  (servos 7 8 9)</text>
+    <text x="40" y="344">left_middle (4 5 6)</text>
+    <text x="150" y="626">left_back (1 2 3)</text>
+    <text x="440" y="24">right_front (10 11 12)</text>
+    <text x="500" y="344">right_middle (13 14 15)</text>
+    <text x="430" y="626">right_back (16 17 18)</text>
+  </g>
+  <g font-size="11" fill="#8b96a5">
+    <text x="276" y="160">hip (125, +65)</text>    <text x="436" y="160">hip (125, -65)</text>
+    <text x="236" y="312">hip (0, +100)</text>
+    <text x="400" y="312">hip (0, -100)</text>
+    <text x="276" y="490">hip (-125, +65)</text><text x="436" y="490">hip (-125, -65)</text>
+  </g>
+  <!-- axes -->
+  <g stroke="#e6e9ee" stroke-width="2" marker-end="url(#ar2)"><line x1="350" y1="320" x2="350" y2="250"/><line x1="350" y1="320" x2="280" y2="320"/></g>
+  <text x="356" y="246" font-size="13" fill="#e6e9ee">x forward</text>
+  <text x="262" y="316" font-size="13" fill="#e6e9ee" text-anchor="end">y left</text>
+  <text x="350" y="372" font-size="12" fill="#8b96a5" text-anchor="middle">body frame B, seen from above</text>
+  <text x="350" y="388" font-size="12" fill="#8b96a5" text-anchor="middle">solid dots = hips, hollow = neutral foot (162.9 mm from each hip)</text>
+</svg>
+<figcaption>Top view. Left legs blue, right legs purple. Neutral feet lie on a line from each hip at the leg's yaw angle (45, 90, 135 degrees on the left, mirrored on the right).</figcaption>
+</figure>
+<table>
+<tr><th>Leg</th><th class="n">hip x</th><th class="n">hip y</th><th class="n">leg yaw</th><th>Servo IDs (coxa, femur, tibia)</th><th class="n">neutral foot x</th><th class="n">neutral foot y</th></tr>
+<tr><td>left_back</td><td class="n">-125</td><td class="n">+65</td><td class="n">135&deg;</td><td>1, 2, 3</td><td class="n">-240.2</td><td class="n">+180.2</td></tr>
+<tr><td>left_middle</td><td class="n">0</td><td class="n">+100</td><td class="n">90&deg;</td><td>4, 5, 6</td><td class="n">0.0</td><td class="n">+262.9</td></tr>
+<tr><td>left_front</td><td class="n">+125</td><td class="n">+65</td><td class="n">45&deg;</td><td>7, 8, 9</td><td class="n">+240.2</td><td class="n">+180.2</td></tr>
+<tr><td>right_front</td><td class="n">+125</td><td class="n">-65</td><td class="n">-45&deg;</td><td>10, 11, 12</td><td class="n">+240.2</td><td class="n">-180.2</td></tr>
+<tr><td>right_middle</td><td class="n">0</td><td class="n">-100</td><td class="n">-90&deg;</td><td>13, 14, 15</td><td class="n">0.0</td><td class="n">-262.9</td></tr>
+<tr><td>right_back</td><td class="n">-125</td><td class="n">-65</td><td class="n">-135&deg;</td><td>16, 17, 18</td><td class="n">-240.2</td><td class="n">-180.2</td></tr>
+</table>
+<p>Hip positions come from the <code>Hexapod_MK_IV</code> CAD assembly. Leg order everywhere in the software is <code>left_back, left_middle, left_front, right_front, right_middle, right_back</code> (counter-clockwise from above, starting at the rear left), which is also the order of the servo IDs.</p>
+
+<h3 id="leg">2.2 Leg dimensions</h3>
+<p>The lengths were taken from the CAD model and confirmed by a caliper measurement on the real leg (the printed legs follow the original PhantomX proportions). They are stored in <code>config.json</code> as vectors measured at joint angle zero (servo centred):</p>
+<table>
+<tr><th>Item</th><th>Value</th><th>Meaning</th></tr>
+<tr><td>Coxa length</td><td class="n">52.907539 mm</td><td>horizontal distance from the coxa (yaw) axis to the femur axis</td></tr>
+<tr><td>Femur vector</td><td class="n">(60.0, -15.0) mm</td><td>femur axis &rarr; knee axis at zero: 60 out, 15 <i>down</i></td></tr>
+<tr><td>Tibia vector</td><td class="n">(95.0, -90.0) mm</td><td>knee axis &rarr; foot tip at zero: 95 out, 90 down (includes the rubber foot)</td></tr>
+<tr><td>Femur length <span class="m">L<sub>f</sub></span></td><td class="n">61.847 mm</td><td>&radic;(60&sup2; + 15&sup2;)</td></tr>
+<tr><td>Femur offset angle <span class="m">&phi;<sub>f</sub></span></td><td class="n">14.036&deg;</td><td>atan(15/60): the femur points 14&deg; below the horizontal at joint angle 0</td></tr>
+<tr><td>Tibia length <span class="m">L<sub>t</sub></span></td><td class="n">130.863 mm</td><td>&radic;(95&sup2; + 90&sup2;), knee axis to foot tip</td></tr>
+<tr><td>Tibia offset angle <span class="m">&phi;<sub>t</sub></span></td><td class="n">29.416&deg;</td><td>atan(90/95) - &phi;<sub>f</sub> = 43.452&deg; - 14.036&deg;: tibia direction relative to the femur at joint angle 0</td></tr>
+<tr><td>Belly clearance</td><td class="n">33 mm</td><td>hip-plane height above the floor when the body rests on its belly (<code>bottom_clearance_mm</code>)</td></tr>
+<tr><td>Stand height</td><td class="n">95 mm</td><td>hip-plane height above the floor when standing (default; 50 - 110 mm allowed)</td></tr>
+<tr><td>Neutral foot radius</td><td class="n">162.9075 mm</td><td>distance from the coxa axis to the neutral foot position (= coxa + 110 mm); pinned in config so the standing pose does not depend on the folded pose</td></tr>
+</table>
+<figure>
+<svg viewBox="0 0 640 430" width="640" role="img" aria-label="side view of a leg in the standing pose">
+  <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8b96a5"/></marker></defs>
+  <!-- scale 2.6 px/mm ; origin: coxa axis at x=40 ; hip plane z=0 at y=120 ; ground at z=-95 -> y=367 -->
+  <line x1="10" y1="367" x2="630" y2="367" stroke="#8b96a5" stroke-width="2"/>
+  <text x="618" y="388" font-size="12" fill="#8b96a5" text-anchor="end">floor (z = -95 when standing)</text>
+  <line x1="10" y1="120" x2="630" y2="120" stroke="#2e3744" stroke-dasharray="6 5"/>
+  <text x="618" y="112" font-size="12" fill="#8b96a5" text-anchor="end">hip plane (z = 0, body height 95 mm above the floor)</text>
+  <!-- coxa axis -->
+  <line x1="40" y1="60" x2="40" y2="400" stroke="#8b96a5" stroke-dasharray="3 4"/>
+  <text x="46" y="70" font-size="11" fill="#8b96a5">coxa (yaw) axis</text>
+  <!-- zero pose (dashed) : femur axis F(52.9,0) knee0 (112.9,-15) foot0 (207.9,-105) -->
+  <polyline points="177.5,120 333.5,159 580.5,393" fill="none" stroke="#8b96a5" stroke-dasharray="5 5" stroke-width="2"/>
+  <text x="470" y="318" font-size="11" fill="#8b96a5" transform="rotate(43 470 318)">joint angles all 0 (reference)</text>
+  <!-- standing pose: F(52.9,0)->(177.5,120)  K(109.67,24.55)->(325,56) P(162.9,-95)->(463.5,367) -->
+  <line x1="40" y1="120" x2="177.5" y2="120" stroke="#e6e9ee" stroke-width="6" stroke-linecap="round"/>
+  <line x1="177.5" y1="120" x2="325" y2="56" stroke="#4c9eff" stroke-width="7" stroke-linecap="round"/>
+  <line x1="325" y1="56" x2="463.5" y2="367" stroke="#c78bff" stroke-width="7" stroke-linecap="round"/>
+  <g fill="#12151a" stroke="#e6e9ee" stroke-width="2"><circle cx="40" cy="120" r="7"/><circle cx="177.5" cy="120" r="8"/><circle cx="325" cy="56" r="8"/></g>
+  <circle cx="463.5" cy="367" r="6" fill="#3ecf8e"/>
+  <g font-size="12" fill="#e6e9ee">
+    <text x="108" y="140" text-anchor="middle">coxa 52.9</text>
+    <text x="238" y="72" text-anchor="middle" fill="#4c9eff">femur 61.85</text>
+    <text x="420" y="214" fill="#c78bff">tibia 130.86</text>
+    <text x="184" y="146" font-size="11" fill="#8b96a5">femur axis</text>
+    <text x="332" y="50" font-size="11" fill="#8b96a5">knee axis</text>
+    <text x="470" y="360" font-size="11" fill="#3ecf8e">foot tip (162.9, -95)</text>
+  </g>
+  <!-- height dimension -->
+  <line x1="600" y1="120" x2="600" y2="367" stroke="#8b96a5" marker-end="url(#ar3)" marker-start="url(#ar3)"/>
+  <text x="594" y="250" font-size="12" fill="#e6e9ee" text-anchor="end">95</text>
+  <line x1="40" y1="410" x2="463.5" y2="410" stroke="#8b96a5" marker-end="url(#ar3)" marker-start="url(#ar3)"/>
+  <text x="250" y="425" font-size="12" fill="#e6e9ee" text-anchor="middle">162.9 mm from the coxa axis</text>
+  <text x="330" y="26" font-size="13" fill="#e6e9ee">standing pose: coxa 0&deg;, femur -37.4&deg;, tibia +60.0&deg;</text>
+</svg>
+<figcaption>Side view of one leg in the leg frame, standing at 95 mm. The dashed line is the same leg with all joint angles 0. Positive femur and tibia angles tilt their segment <i>down</i>.</figcaption>
+</figure>
+<div class="box warn"><b>Rubber foot.</b> The tibia length includes the rubber foot, so the kinematic foot point is the very tip of the tibia. If the foot is replaced with a different length, update <code>tibia_vec_mm</code> in <code>config.json</code>; nothing else needs to change.</div>
+<p>Not recorded in the software: body plate dimensions beyond the hip positions, total mass, and servo horn offsets. Add them here if you measure them.</p>
+
+<h3 id="servos">2.3 Servos and wiring</h3>
+<ul>
+<li><b>18 &times; Dynamixel XL430-W250</b> (model number 1060), all in position control mode, daisy-chained on one half-duplex TTL bus, protocol 2.0, <b>1 000 000 baud</b>. IDs 1 - 18 as in the table above.</li>
+<li><b>Resolution:</b> 4096 ticks per revolution (0.088&deg;). Joint angle zero is the servo centre, 2048 ticks. <span class="m">ticks = 2048 + angle &middot; 4096 / 2&pi;</span>.</li>
+<li><b>Direction:</b> the femur and tibia servos run with the Drive Mode reverse bit set (as left by the old Interbotix configuration), so that a positive angle tilts the segment down. The coxa servos are not reversed. The driver does not change this; at start-up it verifies that every servo's model, operating mode, Drive Mode and Homing Offset (must be 0) match what the angle conversion assumes, and refuses to start otherwise.</li>
+<li><b>Velocity limit register:</b> 200, about 275 degrees per second; software additionally limits commanded speed to 250 deg/s on hardware.</li>
+<li><b>Current readings</b> are in units of 2.69 mA. They are used for the Legs-table display, the supply graph, the battery estimate and the femur-current balancing.</li>
+</ul>
+
+<h3 id="compute">2.4 Computer, bus and power</h3>
+<table>
+<tr><th>Item</th><th>Detail</th></tr>
+<tr><td>Computer</td><td>Raspberry Pi 4, hostname <code>pibot</code>, Ubuntu 20.04.6, kernel 5.4, Python 3.8. (A newer Raspberry Pi OS would be needed for the Pi Camera Module 3.) Web page on port 8080.</td></tr>
+<tr><td>Servo bus adapter</td><td>ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014). The udev rule from the Interbotix install makes it <code>/dev/ttyDXL</code> (a link to <code>ttyUSB0</code>). The FTDI latency timer must be 1 ms; the page warns if it is not.</td></tr>
+<tr><td>Servo power</td><td>3-cell LiPo, 2200 mAh (config). A fresh pack is 12.6 V; warnings at 10.0 V low and 12.8 V high, 8 A current. The charge estimate in the graph header assumes this pack.</td></tr>
+<tr><td>Gamepad</td><td>PS4 controller ("Wireless Controller", 054c:09cc) paired and trusted over the Pi's Bluetooth; read from <code>/dev/input/js0</code>.</td></tr>
+<tr><td>Network</td><td>Wi-Fi (wlan0) and Ethernet. The web UI has <b>no password</b>: keep the robot on a trusted network.</td></tr>
+<tr><td>Storage</td><td>NAS share mounted at <code>/mnt/HexapodShare</code> (<code>release</code> for updates, <code>results</code> for recordings and reports).</td></tr>
+<tr><td>Indicator</td><td>The Pi's green ACT LED pulses in a heartbeat pattern while pxhex runs (installed by <code>led_setup.sh</code>). A beep plays on the 3.5 mm jack when ready if a speaker is connected.</td></tr>
+</table>
+
+<!-- ======================================================== 3 -->
+<h2 id="frames">3 Coordinate frames</h2>
+<p>All frames are right-handed. The conventions are identical to the old Interbotix code so results could be cross-checked.</p>
+<table>
+<tr><th>Frame</th><th>Origin</th><th>Axes</th><th>Used for</th></tr>
+<tr><td><b>F</b> footprint (ground-aligned)</td><td>on the floor, under the body centre</td><td>x forward, y left, z up (z = 0 is the floor)</td><td>Gait foot positions. Neutral feet are at z = 0.</td></tr>
+<tr><td><b>B</b> body</td><td>body centre, in the hip plane</td><td>x forward, y left, z up, rotating with the body</td><td>Hip positions, the 3D view.</td></tr>
+<tr><td><b>L<sub>n</sub></b> leg n</td><td>on the coxa axis, in the hip plane</td><td>x along the leg's neutral direction (yaw angle from the table), y to its left, z up</td><td>Inverse kinematics of one leg.</td></tr>
+</table>
+<p>The body pose is a position and orientation of B relative to F: <span class="m">(x, y, z, roll, pitch, yaw)</span>. <b>z is the height of the hip plane above the floor</b> (95 mm standing, 33 mm lying on the belly). Rotation order is <span class="m">R = R<sub>z</sub>(yaw) &middot; R<sub>y</sub>(pitch) &middot; R<sub>x</sub>(roll)</span>.</p>
+<div class="eq">foot in F  &rarr;  foot in B :   p_B = R&#7488; &middot; ( p_F - t )          t = (x, y, z) of the body in F
+foot in B  &rarr;  foot in L :   p_L = R_z(yaw_leg)&#7488; &middot; ( p_B - hip_xy )</div>
+<p>Joint angle names: <b>&theta;1</b> coxa (rotation about the vertical axis, positive counter-clockwise seen from above), <b>&theta;2</b> femur, <b>&theta;3</b> tibia. For &theta;2 and &theta;3 positive means the segment tilts <b>down</b>. All three are zero at servo centre.</p>
+
+<!-- ======================================================== 4 -->
+<h2 id="ik">4 Leg kinematics</h2>
+
+<h3 id="fk">4.1 Forward kinematics (joint angles &rarr; foot)</h3>
+<p>Look at the leg from the side, in the vertical plane that contains the leg after the coxa has turned by &theta;1. With the absolute downward angles of the two segments</p>
+<div class="eq">a2 = &theta;2 + &phi;f                      (femur direction, measured downward from the horizontal)
+a3 = a2 + &theta;3 + &phi;t                  (tibia direction, measured downward from the horizontal)</div>
+<p>the knee and foot lie at (r = horizontal distance from the coxa axis, z = height relative to the femur axis, positive up):</p>
+<div class="eq">r_knee = Lc + Lf&middot;cos(a2)            z_knee = - Lf&middot;sin(a2)
+r_foot = Lc + Lf&middot;cos(a2) + Lt&middot;cos(a3)      z_foot = - Lf&middot;sin(a2) - Lt&middot;sin(a3)
+
+foot (leg frame) = ( r_foot&middot;cos &theta;1 ,  r_foot&middot;sin &theta;1 ,  z_foot )          Lc = 52.9075 mm</div>
+<p>This is <code>Geometry.fk_leg</code>; it also returns the femur axis and knee so the web page can draw the leg.</p>
+
+<h3 id="ikderive">4.2 Inverse kinematics (foot &rarr; joint angles)</h3>
+<p>Given a foot target <span class="m">(p<sub>x</sub>, p<sub>y</sub>, p<sub>z</sub>)</span> in the leg frame (<code>Geometry.ik_leg</code>):</p>
+<ol>
+<li><b>Coxa.</b> The coxa simply points at the foot seen from above:
+<div class="eq">&theta;1 = atan2( p_y , p_x )</div></li>
+<li><b>Reduce to a plane.</b> Distance of the foot from the coxa axis, minus the coxa length, gives the horizontal offset of the foot from the femur axis; the height is p<sub>z</sub> (femur axis is in the hip plane, z = 0):
+<div class="eq">x = &radic;(p_x&sup2; + p_y&sup2;) - Lc            D&sup2; = x&sup2; + p_z&sup2;</div></li>
+<li><b>Tibia, by the law of cosines.</b> The two links Lf and Lt and the line D from the femur axis to the foot form a triangle. The bend between the femur direction and the tibia direction, <span class="m">&theta;3' = &theta;3 + &phi;t</span>, satisfies
+<div class="eq">cos &theta;3' = ( D&sup2; - Lf&sup2; - Lt&sup2; ) / ( 2&middot;Lf&middot;Lt )          &theta;3' = + acos( ... )</div>
+Taking the positive root selects the <b>knee-up</b> solution (the knee is above the line from the femur axis to the foot, the tibia bends further downward). The other root would put the knee below, which this robot cannot do. The argument is clamped to [-1, 1] after a tolerance check; values outside mean the target is out of reach (see below).</li>
+<li><b>Femur.</b> The femur direction is the direction to the foot, corrected for the triangle:
+<div class="eq">&theta;2' = a2 = - ( atan2( p_z , x )  +  atan2( Lt&middot;sin &theta;3' ,  Lf + Lt&middot;cos &theta;3' ) )</div>
+The minus sign is there because angles are measured downward while z is up.</li>
+<li><b>Remove the fixed offsets.</b>
+<div class="eq">&theta;2 = &theta;2' - &phi;f           &theta;3 = &theta;3' - &phi;t</div></li>
+<li><b>Check the limits.</b> If &theta;1, &theta;2 or &theta;3 is outside that leg's limits (section 6) the solver raises an error naming the joint.</li>
+</ol>
+<p>Errors carry a kind and the joint at fault: <code>far</code> (target beyond the maximum reach, 192.7 mm from the femur axis: femur and tibia straight), <code>near</code> (closer than 69.0 mm, where the links are folded), and <code>limit</code> (reachable, but a joint would go past its limit). The controller treats all three the same way: hold the last good pose, shrink the stride (section 7) and, if it persists, cancel the move.</p>
+<p>Round-trip accuracy is checked in the tests: FK followed by IK followed by FK reproduces the foot position to better than 10<sup>-12</sup> mm over 20 000 random poses, and the IK results are cross-checked against a transcription of the old Interbotix solver and against the real robot's scanned standing pose.</p>
+
+<h3 id="example">4.3 Worked example: standing at 95 mm</h3>
+<p>Neutral foot target in the leg frame: <span class="m">p = (162.9075, 0, -95)</span>.</p>
+<div class="eq">&theta;1 = atan2(0, 162.9075) = 0&deg;
+x      = 162.9075 - 52.9075 = 110.000
+D&sup2;     = 110&sup2; + 95&sup2; = 21125               (D = 145.34 mm)
+cos&theta;3' = (21125 - 3825.0 - 17125.0) / (2&middot;61.847&middot;130.863) = 0.010811   &rarr;  &theta;3' = 89.380&deg;
+&theta;2'     = -( atan2(-95, 110) + atan2(130.863&middot;sin 89.38&deg;, 61.847 + 130.863&middot;cos 89.38&deg;) )
+       = -( -40.82&deg; + 64.20&deg; ) = -23.38&deg;
+&theta;2 = -23.384&deg; - 14.036&deg; = -37.42&deg;
+&theta;3 =  89.380&deg; - 29.416&deg; =  59.96&deg;</div>
+<p>Check with forward kinematics: a2 = -23.384&deg;, a3 = a2 + 89.380&deg; = 65.996&deg;; knee at (52.9075 + 61.847&middot;cos(-23.384&deg;), -61.847&middot;sin(-23.384&deg;)) = (109.67, +24.55); foot at (109.67 + 130.863&middot;cos 65.996&deg;, 24.55 - 130.863&middot;sin 65.996&deg;) = (162.91, -95.00). &check;</p>
+
+<h3 id="reach">4.4 Reach and standing poses</h3>
+<p>Standing joint angles for the neutral foot (radius 162.9075 mm) at different body heights:</p>
+<table>
+<tr><th class="n">height (mm)</th><th class="n">coxa</th><th class="n">femur</th><th class="n">tibia</th><th>note</th></tr>
+<tr><td class="n">50</td><td class="n">0&deg;</td><td class="n">-74.6&deg;</td><td class="n">83.7&deg;</td><td>lowest allowed</td></tr>
+<tr><td class="n">60</td><td class="n">0&deg;</td><td class="n">-66.5&deg;</td><td class="n">79.5&deg;</td><td></td></tr>
+<tr><td class="n">70</td><td class="n">0&deg;</td><td class="n">-58.3&deg;</td><td class="n">74.7&deg;</td><td></td></tr>
+<tr><td class="n">83</td><td class="n">0&deg;</td><td class="n">-47.5&deg;</td><td class="n">67.5&deg;</td><td>old default (matches the old Interbotix pose)</td></tr>
+<tr><td class="n"><b>95</b></td><td class="n">0&deg;</td><td class="n"><b>-37.4&deg;</b></td><td class="n"><b>60.0&deg;</b></td><td>current default</td></tr>
+<tr><td class="n">100</td><td class="n">0&deg;</td><td class="n">-33.2&deg;</td><td class="n">56.5&deg;</td><td></td></tr>
+<tr><td class="n">110</td><td class="n">0&deg;</td><td class="n">-24.5&deg;</td><td class="n">49.0&deg;</td><td>highest allowed</td></tr>
+</table>
+<p>At 95 mm height a foot can reach, within the joint limits, from 100 mm to 220.5 mm from the coxa axis (along the leg's own axis), so each leg has about 58 mm of travel outward and 63 mm inward from the neutral position. The stride limit of 60 mm per stance (30 mm each side of neutral) is chosen well inside that for forward walking; sideways and diagonal steps use the legs less symmetrically, so they are automatically limited to about 55 % by the reach limiter.</p>
+<p>Standing higher puts the femur and tibia closer to straight (more reach margin for long strides but less torque margin); standing lower does the opposite. The robot was found to walk better at 95 mm than at the old 83 mm.</p>
+<p><b>Sleep (folded) pose:</b> coxa 0&deg;, femur -86&deg;, tibia +86&deg;. The foot is then 167.1 mm out and 31.2 mm below the hip plane, so the body rests on its belly (hip plane 33 mm above the floor). The pose is 4&deg; short of the old folded pose so that sitting down also keeps 3&deg; away from the stops.</p>
+
+<!-- ======================================================== 5 -->
+<h2 id="body-ik">5 Body pose and the foot pipeline</h2>
+<p>The gait produces foot positions in the ground-aligned frame F. For each leg and every tick the solver does:</p>
+<ol>
+<li>foot in F &rarr; foot in B using the current body pose (<code>BodyPose.foot_f_to_body</code>),</li>
+<li>foot in B &rarr; foot in leg frame (<code>Geometry.body_to_leg</code>),</li>
+<li>leg IK (section 4) with that leg's joint limits.</li>
+</ol>
+<p>This single path gives every body motion for free: changing the pose changes where the same feet appear in each leg's frame.</p>
+<table>
+<tr><th>Pose command</th><th>Range</th><th>Effect</th></tr>
+<tr><td>height</td><td>50 - 110 mm</td><td>hip plane height z</td></tr>
+<tr><td>roll / pitch</td><td>&plusmn;15&deg;</td><td>tilt the body about x / y while the feet stay put (the pad's right stick pitches &plusmn;10&deg;)</td></tr>
+<tr><td>yaw</td><td>&plusmn;20&deg;</td><td>twist the body about z</td></tr>
+<tr><td>shift x / y</td><td>&plusmn;40 mm</td><td>move the body over the feet</td></tr>
+</table>
+<p>A new pose target is first tested by solving all six legs at that pose; if any leg cannot reach (or would exceed a limit) the command is refused and the old pose stays. Accepted targets are approached with a rate-limited slew, so sliders never produce jumps. The pose stays in effect while walking: the gait works in F, so tilt and height are preserved.</p>
+<p><b>Neutral foot (<code>home_foot</code>):</b> for each leg, the point at distance 162.9075 mm from the hip along the leg's yaw direction, on the floor. In the body frame that is the table's neutral foot x/y, so all neutral feet lie on circles around their hips and the legs do not collide.</p>
+
+<!-- ======================================================== 6 -->
+<h2 id="limits">6 Joint limits and stop margins</h2>
+<p>There are three layers of limits:</p>
+<ol>
+<li><b>Global</b> (<code>joint_limits_deg</code>): coxa &plusmn;52.5&deg;, femur -98&deg; to +90&deg;, tibia -45&deg; to +125&deg;.</li>
+<li><b>Per leg</b> (<code>joint_limits_by_leg_deg</code>): tighter values for individual joints. A per-leg limit is never allowed to be wider than the global one.</li>
+<li><b>Driver clamp</b>: the servo driver clamps every goal position to the same per-leg limits as a last line of defence.</li>
+</ol>
+<p>All joint ends of all 18 joints were measured on the real robot with <code>hwtest.py stops</code> (torque off, each joint pulled by hand to both mechanical stops, two sweeps on 2026-12-18; the closest-in value of the two is used). <b>Every software limit is at least 3&deg; inside the measured stop</b>, and a test enforces that.</p>
+<table>
+<tr><th>Leg</th><th>coxa measured</th><th>femur measured</th><th>tibia measured</th><th>coxa limit</th><th>femur limit</th><th>tibia limit</th></tr>
+<tr><td>left_back</td><td>-63.0 / +59.9</td><td>-93.0 / +97.8</td><td>-49.7 / +129.8</td><td>-52.5 / 52.5</td><td>-88.8 / 90</td><td>-45 / 94.7</td></tr>
+<tr><td>left_middle</td><td>-59.9 / +57.2</td><td>-95.2 / +99.2</td><td>-51.6 / +128.6</td><td>-52.5 / 52.5</td><td>-90.3 / 90</td><td>-45 / 86.5</td></tr>
+<tr><td>left_front</td><td>-61.2 / +58.6</td><td>-94.7 / +98.8</td><td>-49.7 / +126.9</td><td>-52.5 / 52.5</td><td>-91.0 / 90</td><td>-45 / 90.6</td></tr>
+<tr><td>right_front</td><td>-60.3 / +55.9</td><td>-94.1 / +96.9</td><td>-50.3 / +126.6</td><td>-52.5 / 52.5</td><td>-90.3 / 90</td><td>-45 / 90.0</td></tr>
+<tr><td>right_middle</td><td><b>-44.2</b> / +56.2</td><td>-94.1 / <b>+91.5</b></td><td>-52.1 / +124.6</td><td><b>-41.2</b> / 52.5</td><td>-90.5 / <b>88.5</b></td><td>-45 / 89.0</td></tr>
+<tr><td>right_back</td><td>-61.1 / +58.9</td><td>-92.0 / +95.1</td><td>-49.8 / +128.4</td><td>-52.5 / 52.5</td><td>-86.7 / 90</td><td>-45 / 91.8</td></tr>
+</table>
+<p>The right-middle leg is mechanically restricted on its coxa minimum (-44.2) and its femur reaches only +91.5, so those two limits are tighter. The per-leg <b>femur minimum</b> and <b>tibia maximum</b> are tighter than the stops because the real constraint there is a <i>contact</i>: with the femur folded in, the tibia touches the body at about +93&deg; (the tibia itself travels to about +125&deg; with the femur in other positions). Those values are the belly-pose angles plus 3&deg;. Making the tibia maximum depend on the femur angle would free a little more reach but has not been needed.</p>
+
+<!-- ======================================================== 7 -->
+<h2 id="gait">7 Gait engine</h2>
+<p><code>GaitEngine</code> turns a velocity command <span class="m">(cx, cy, cw)</span> in [-1, 1] (forward, left, counter-clockwise) into foot positions every tick. Each foot has its own phase. During <b>stance</b> the foot is stationary on the ground while the body moves over it; during <b>swing</b> it lifts and goes to where the next stance begins.</p>
+<h3>7.1 Gaits</h3>
+<table>
+<tr><th>Gait</th><th class="n">duty</th><th>Phase offsets (fraction of a cycle)</th><th>Character</th></tr>
+<tr><td>tripod</td><td class="n">0.55</td><td>left_front, right_middle, left_back = 0; right_front, left_middle, right_back = 0.5</td><td>fastest; two alternating tripods. Duty a little over 0.5 so both tripods touch down together briefly at each hand-over.</td></tr>
+<tr><td>ripple</td><td class="n">2/3</td><td>left_middle, right_front = 0; left_back, right_middle = 1/3; left_front, right_back = 2/3</td><td>three pairs a third of a cycle apart; more legs on the ground</td></tr>
+<tr><td>wave</td><td class="n">5/6</td><td>right_back 0, right_middle 1/6, right_front 2/6, left_back 3/6, left_middle 4/6, left_front 5/6</td><td>one leg at a time; slowest and most stable</td></tr>
+</table>
+<h3>7.2 Stance</h3>
+<p>The commanded stride is the distance the body travels over one stance (up to <b>60 mm</b> forward/sideways, up to <b>16&deg;</b> of yaw). The feet are expressed in a heading-aligned frame around the body centre. For a constant body velocity (including turning) the foot's position at stance fraction <i>s</i> (from -0.5 to +0.5) is the neutral foot minus the integral of the rotated stride:</p>
+<div class="eq">offset(s) = &int;&#8320;&#738; R( yaw&middot;u ) &middot; stride du
+          = ( (sx&middot;sin a - sy&middot;(1 - cos a)) / yaw ,  (sx&middot;(1 - cos a) + sy&middot;sin a) / yaw )     a = yaw&middot;s
+foot(s)   = R( -yaw&middot;s ) &middot; ( home - offset(s) )</div>
+<p>(For zero yaw this is the plain <span class="m">(sx&middot;s, sy&middot;s)</span>.) The result is exact, so stance feet do not slide on the floor while the robot walks straight, sidesteps or turns; a test measures this.</p>
+<h3>7.3 Swing</h3>
+<ul>
+<li><b>Height:</b> raised cosine, <span class="m">z = lift &middot; 0.5 &middot; (1 - cos 2&pi;u)</span>, with <code>step_height_mm</code> = 30 mm. The lift scale ramps up at 4 per second and down at 2 per second so a foot never pops up or drops.</li>
+<li><b>Horizontal path:</b> a cubic Hermite curve between the lift-off and touch-down points whose end tangents equal <b>25 %</b> of the foot's stance velocity (<code>swing_tangent_gain</code>). The foot therefore never stops dead at lift-off and touch-down, which removed a visible hitch in older versions. <code>swing_profile: "ease"</code> restores the old stop-and-go path.</li>
+<li><b>Timing:</b> swing time goes from 1.0 s (gentlest command) to 0.5 s (full command); the full cycle period is swing time / (1 - duty). Speed above 1 divides the swing time (minimum 0.05 s).</li>
+</ul>
+<h3>7.4 Command shaping</h3>
+<ul>
+<li>The commanded stride is slew-limited: 150 mm/s linear, 100&deg;/s yaw, so stick flicks do not jerk the robot.</li>
+<li>When the command returns to exactly zero the filters settle to zero and the phase freezes with every foot at its neutral position.</li>
+<li><b>Speed slider</b> (0.2 - 5, default 2.0): below 1 it scales stride and stepping rate; above 1 strides stay as long as the legs can reach and only the stepping rate grows. On the real servos the 250 deg/s joint-speed limiter engages above roughly 1.3 to 2, so beyond that the legs lag the gait and speed does not rise in proportion.</li>
+<li><b>Reach limiter:</b> if the IK fails on any leg during a tick, the controller holds the last good joint angles and lowers <code>gait.limit</code> at 3 per second (the stride shrinks smoothly until it fits). When it is reachable again the limit recovers at 0.4 per second. If the target stays unreachable for 1.0 s, the move is cancelled and the pose reverts to the last good pose. The page shows "stride limited to N % by leg reach".</li>
+</ul>
+<h3>7.5 Joint-speed limiter</h3>
+<p>The IK output is not sent directly: each joint may move at most <span class="m">250 deg/s &times; dt</span> per tick toward the target (300 deg/s in the simulator). If any joint is clipped, "joint speed limiter active" is shown. The limiter protects against a sudden large target (for instance after a pose change) without relying on the servo's own motion profile, which is set to zero so the servo follows pxhex's plan directly.</p>
+
+<!-- ======================================================== 8 -->
+<h2 id="control">8 Control loop and state machine</h2>
+<p><code>Robot.run_loop</code> runs at 50 Hz (<code>hardware.control_hz</code>) in its own thread. Each <code>step(dt)</code>:</p>
+<ol>
+<li>driver tick and one bus read (measured joint angles, currents, voltage, temperature),</li>
+<li>supply sampling (graph history, battery estimate),</li>
+<li>the state handler (below),</li>
+<li>if recording, append a row; on any exception, stop safely (E-STOP with torque off).</li>
+</ol>
+<p>Timing is checked: the loop's worst tick was 20 ms in tests, with a target of 20 ms. A tick longer than 0.1 s is counted as an overrun and clamped.</p>
+<figure>
+<svg viewBox="0 0 880 250" width="880" role="img" aria-label="state machine">
+  <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8b96a5"/></marker></defs>
+  <g font-size="13" fill="#e6e9ee" text-anchor="middle">
+    <rect x="10" y="70" width="110" height="50" rx="10" fill="#222934" stroke="#8b96a5"/><text x="65" y="100">SLEEP</text>
+    <rect x="190" y="70" width="140" height="50" rx="10" fill="#222934" stroke="#f5a524"/><text x="260" y="92">RISING</text><text x="260" y="108" font-size="11" fill="#8b96a5">up, centre, down, push</text>
+    <rect x="410" y="70" width="190" height="50" rx="10" fill="#222934" stroke="#3ecf8e"/><text x="505" y="92">STANDING</text><text x="505" y="108" font-size="11" fill="#8b96a5">re-plant, balance, then ready</text>
+    <rect x="670" y="70" width="110" height="50" rx="10" fill="#222934" stroke="#f5a524"/><text x="725" y="100">SITTING</text>
+    <rect x="400" y="180" width="210" height="46" rx="10" fill="#222934" stroke="#ef4b5b"/><text x="505" y="208">FAULT (torque off)</text>
+  </g>
+  <g stroke="#8b96a5" stroke-width="1.5" fill="none" marker-end="url(#ar4)">
+    <path d="M120,95 H188"/><path d="M330,95 H408"/><path d="M600,95 H668"/><path d="M780,95 H800 V35 H65 V68"/>
+    <path d="M505,122 V178" stroke="#ef4b5b"/><path d="M400,203 H65 V122" stroke="#8b96a5"/>
+  </g>
+  <g font-size="11.5" fill="#8b96a5">
+    <text x="124" y="86">Stand (needs YES)</text><text x="334" y="86">after ~4 s</text>
+    <text x="604" y="86">Sit</text><text x="806" y="62">done: torque stays on, folded</text>
+    <text x="512" y="156" fill="#ef4b5b">E-STOP, bus error, IK failure</text>
+    <text x="200" y="196">Clear fault</text>
+  </g>
+  <text x="440" y="20" font-size="12" fill="#8b96a5" text-anchor="middle">"WALKING" is shown by the page while STANDING with a non-zero stride command</text>
+</svg>
+<figcaption>States. Boot is always SLEEP: nothing moves and no torque is on until Stand is pressed (after the page's YES).</figcaption>
+</figure>
+<table>
+<tr><th>State</th><th>What happens</th></tr>
+<tr><td>SLEEP</td><td>Folded pose (0, -86, 86). If torque is on, the pose is held. Boots here.</td></tr>
+<tr><td>RISING</td><td>The staged stand-up (section 9) with sub-stages UP, CENTER, DOWN and a push.</td></tr>
+<tr><td>STANDING</td><td>Gait + body pose + trims at 50 Hz. Walking commands are zeroed while the re-plant or the current balance runs, and after a 0.5 s watchdog timeout.</td></tr>
+<tr><td>SITTING</td><td>Waits for walking to stop and the feet to settle, then eases to the folded pose.</td></tr>
+<tr><td>FAULT</td><td>Torque off. Entered by E-STOP, a driver/bus error, a servo hardware error or an internal exception. Leaves only through Clear fault.</td></tr>
+</table>
+<p>Sit cannot be pressed while RISING. Stand is refused until YES has been pressed (real robot) and from any state but SLEEP. Torque-on is done by the driver in a safe way: it reads every servo, copies the present position into the goal position <i>before</i> turning torque on, and refuses if any servo moves more than 3&deg; when it comes on.</p>
+
+<!-- ======================================================== 9 -->
+<h2 id="stand">9 Stand-up, re-plant and current balancing</h2>
+<h3 id="sequence">9.1 The stand-up sequence</h3>
+<p>From the belly, blending joint angles would slide the feet along the floor while the servos fight friction (the early stand-up drew about 13 A). The sequence instead moves each foot only while it is off the floor, and rises with every foot planted:</p>
+<ol>
+<li><b>UP (0.9 s)</b> &ndash; femur and tibia fold in so every foot lifts about 10 mm off the floor (<code>rise.lift_mm</code>; the planner lowers this to 8, 6, 4 or 2 mm if 10 does not fit inside the limits).</li>
+<li><b>CENTER (0.4 s)</b> &ndash; every coxa moves to 0&deg;.</li>
+<li><b>DOWN (0.6 s)</b> &ndash; the feet are placed on the floor.</li>
+<li><b>PUSH (2.0 s)</b> &ndash; the body rises from the belly (33 mm) to the target height with the foot positions fixed in x and y (so nothing slides), using a smoothstep profile.</li>
+<li><b>Re-plant</b> (about 2.8 s) &ndash; each tripod group is lifted 22 mm, held 0.25 s and set down again, one group after the other (0.3 s gap). Feet that were planted off their neutral positions are carried home while in the air; a foot that was dragged or bound is released.</li>
+<li><b>Balance</b> (a few seconds) &ndash; the femur currents are equalised (next section), the resulting foot trims are kept and saved.</li>
+</ol>
+<p>All the commanded poses respect the per-leg limits and their 3&deg; margins. Because the legs are folded so far in on the belly, a foot cannot be put on the floor at its neutral radius without passing a limit, so each foot is planted 5 - 11 mm further out (planning picks, per leg, the smallest radius where the lifted pose, the planted pose and every body height up to the target are inside the limits). The re-plant then moves the feet to neutral. If no plan fits, the robot falls back to a plain blended rise and writes that in the event log.</p>
+<p>Walking is ignored for the whole re-plant and balance period (about 5 - 8 s after the body is up); the page shows "settling".</p>
+
+<h3 id="balance">9.2 Foot trims and femur-current balancing</h3>
+<p><b>Why.</b> With the feet on the floor, the femur servos carry the weight. The recorded joint position error is proportional to current: about <b>172 mA per degree</b> on every femur, so the servos are alike. Yet the two middle femurs pulled 2 - 3 times the current of the corner femurs (e.g. 920 and 730 mA against 320 - 470 mA). Equal calibration would give equal load, so the cause is the combination of foot heights and how the body shares its weight; the fix is to adjust each foot's height until the loads match. This was the user's idea; an earlier "lower each leg until first contact" scheme did not work because the body sags towards a lifted leg.</p>
+<p><b>How.</b> Each leg has a trim (mm, positive = foot higher), added to the foot height in every pose and gait phase and slewed in at 6 mm/s. The balance loop runs with all six feet on the floor:</p>
+<div class="eq">e_n   = |femur current_n|  -  mean of the unfrozen femur currents      (currents smoothed, EMA 0.2)
+d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
+<p>A femur drawing more current than the average is raised (it presses less), one drawing less is lowered, all at the same time. It is a slow integrating loop, so the way the body redistributes its weight settles by itself. When the spread <span class="m">(max - min)/mean</span> of the six currents has stayed below 8 % for 2 s (3 s in the manual run) the trims are kept.</p>
+<ul>
+<li>Limits: a trim never exceeds &plusmn;12 mm; a foot that reaches that without matching is reverted to its starting trim and left out. At timeout (20 s after standing, 60 s manual) legs still more than 25 % off the average are also reverted. If any femur exceeds 1600 mA the run aborts.</li>
+<li><b>After standing</b> it runs once from the saved trims. The <b>Auto-trim feet</b> button runs it in full: balance, re-plant every foot, balance again.</li>
+<li>Trims are saved to <code>~/.pxhex/foot_trim.json</code> and applied on every stand. <b>Clear trims</b> removes them. <code>foot_trim_mm</code> in the config sets hand-made starting trims.</li>
+<li>E-STOP or Sit cancels it. Pose changes and walking are refused while it runs.</li>
+</ul>
+<p>In the first real-robot runs the spread fell from 56 - 65 % to 2 - 4 % within about 5 s, with the six femurs ending at 500 - 520 mA each. The left-middle foot needed to be about 8 mm lower than the model predicts, which suggests a small mechanical difference on that leg (see <a href="#todo">section 16</a>).</p>
+
+<!-- ======================================================== 10 -->
+<h2 id="driver">10 Servo driver</h2>
+<p><code>hwdriver.py</code> (the driver), <code>dynamixel.py</code> (protocol 2.0: instruction packets, CRC-16, byte stuffing, sync read/write, the serial port) and <code>simbus.py</code> (emulated servos for tests) implement the real-hardware path. The simulated driver in <code>drivers.py</code> offers the same interface, so the whole robot runs unchanged as a dry run.</p>
+<h3>Rules the driver follows (each exists because the alternative can hurt the robot)</h3>
+<ul>
+<li><b>connect() only reads.</b> It checks every servo's model (1060), operating mode (position), Drive Mode and Homing Offset against what the angle conversion assumes, and writes nothing. A mismatch refuses to start.</li>
+<li><b>Torque on safely.</b> Present position is copied into the goal before torque comes on; a servo that moves more than 3&deg; at that moment raises an error.</li>
+<li><b>One bus cycle per tick:</b> one sync read (current, velocity, position, voltage, temperature: addresses 126 - 146 for all 18 servos) and one sync write of goal positions (address 116). A full 18-servo read measured 8.0 ms mean (8.1 ms worst, 200 cycles, no timeouts or checksum errors, USB latency timer 1 ms) on the real robot, comfortably inside the 20 ms tick; <code>hwtest.py bench</code> measures it.</li>
+<li><b>Missed replies</b> are tolerated for 5 cycles (the last position is reused); a servo silent longer than that, or one reporting a hardware error (input voltage, overheating, encoder, electrical shock, overload), makes the robot fault with torque off.</li>
+<li><b>No EEPROM writes, ever.</b> Only RAM registers (torque, profile, goal position) are touched.</li>
+<li><b>Latched hardware errors</b> are not cleared automatically: <code>hwtest.py reboot &lt;id&gt;</code> is used after a person has looked.</li>
+<li><b>Clean exit:</b> stopping the program (service stop, Ctrl-C, Shut down) first sits the robot down, then releases torque. A second Ctrl-C cuts torque immediately.</li>
+</ul>
+<table>
+<tr><th>Register</th><th>Address</th><th>Use</th></tr>
+<tr><td>Drive Mode / Operating Mode / Homing Offset</td><td>10 / 11 / 20</td><td>verified at connect</td></tr>
+<tr><td>Torque Enable</td><td>64</td><td>on/off</td></tr>
+<tr><td>Hardware Error Status</td><td>70</td><td>read every cycle</td></tr>
+<tr><td>Profile Acceleration / Velocity</td><td>108 / 112</td><td>0 (pxhex plans motion itself)</td></tr>
+<tr><td>Goal Position</td><td>116</td><td>sync write of 18 goals</td></tr>
+<tr><td>Present Current ... Temperature</td><td>126 - 146</td><td>sync read each tick (current 2.69 mA/unit)</td></tr>
+</table>
+
+<!-- ======================================================== 11 -->
+<h2 id="gui">11 Web GUI, API and gamepad</h2>
+<h3>11.1 The page</h3>
+<ul>
+<li><b>Top bar:</b> Shut down, the version, the mode badge (HARDWARE is green, a dry run is amber), the state, and the controls <b>Stand, Sit, Clear fault, E-STOP</b>, always visible. The red bar at the bottom of a phone screen is a second E-STOP.</li>
+<li><b>MOTION LOCKED bar</b> (real robot): nothing can stand until <b>YES - enable motion</b> is pressed (or Options on the pad).</li>
+<li><b>Left side:</b> the 3D view (drag to rotate, wheel to zoom) and the supply voltage/current graph with battery estimate. The page fits one screen with no scrolling.</li>
+<li><b>Right side:</b> the two touch joysticks (move; turn/pitch) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-6: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims), <b>2 Top</b> (top view), <b>3 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>4 Pad</b> (gamepad status and set-up buttons), <b>5 Status</b> (telemetry), <b>6 Log</b> (the event log, newest first, with a Copy button). The last tab used is remembered.</li>
+<li><b>Phone:</b> on a touch screen under about 520 px the page switches layout. Portrait: joysticks on top, a Stand/Sit row in the header, the tabs below (with extra <b>7 3D</b> and <b>8 Power</b> tabs for the 3D view and supply graph), and a full-width E-STOP bar at the bottom. Landscape: joysticks at the edges, E-STOP in the top bar. The 3D view rotates with one finger and pinch-zooms with two.</li>
+<li><b>Recorder:</b> record up to 2 min at 50 Hz and save <code>walk_record.csv</code> (to the NAS <code>results</code> folder if mounted): time, dt, state, stride, phase, volts, amps, commanded/measured angle and current of every joint.</li>
+</ul>
+<h3>11.2 Keyboard</h3>
+<table>
+<tr><th>Key</th><th>Action</th></tr>
+<tr><td>W / S or &uarr; / &darr;</td><td>forward / back</td></tr>
+<tr><td>A / D or &larr; / &rarr;</td><td>sidestep left / right</td></tr>
+<tr><td>Q / E</td><td>turn counter-clockwise / clockwise</td></tr>
+<tr><td>Space</td><td>E-STOP</td></tr>
+</table>
+<h3>11.3 Gamepad (PS4 pad on the Pi, Linux joystick numbering)</h3>
+<table>
+<tr><th>Control</th><th>Function</th></tr>
+<tr><td>Left stick (axes 1, 0)</td><td>forward / sidestep</td></tr>
+<tr><td>Right stick X (axis 3)</td><td>turn</td></tr>
+<tr><td>Right stick Y (axis 4)</td><td>body pitch, up to &plusmn;10&deg;, level when released</td></tr>
+<tr><td>Share (button 8)</td><td>Stand</td></tr>
+<tr><td>Options (button 9)</td><td>YES - enable motion</td></tr>
+<tr><td>Square (button 3)</td><td>Sit</td></tr>
+<tr><td>Button 2</td><td>E-STOP</td></tr>
+</table>
+<p>The deadzone is 0.12 and the pad is sampled at 30 Hz. The L2 trigger (axis 2) rests at -1 and is ignored. The mapping can be changed from the pad panel (click a function, then move the stick or press the button) and is saved in <code>~/.pxhex/gamepad_map.json</code>, which overrides the defaults above. If the pad drops out, a stop command is sent at once, and it reconnects by itself. A pad plugged into the <i>PC</i> is read by the browser instead (a 3D mouse is deliberately ignored).</p>
+<h3>11.4 HTTP API</h3>
+<table>
+<tr><th>Request</th><th>Purpose</th></tr>
+<tr><td><code>GET /</code></td><td>the page</td></tr>
+<tr><td><code>GET /docs</code></td><td>this documentation</td></tr>
+<tr><td><code>GET /api/info</code></td><td>static data: version, mode, geometry, leg list, height range, limits</td></tr>
+<tr><td><code>GET /api/state</code></td><td>one full snapshot (JSON)</td></tr>
+<tr><td><code>GET /api/events</code></td><td>server-sent events: a snapshot about 20 times a second</td></tr>
+<tr><td><code>GET /api/history</code></td><td>the last 15 minutes of supply voltage/current</td></tr>
+<tr><td><code>POST /api/cmd</code></td><td>one JSON command (body at most 4 KB). Response <code>{"ok":true,"message":...}</code>; refusals are HTTP 409 with <code>"error"</code>.</td></tr>
+</table>
+<table>
+<tr><th>Command (<code>"type"</code>)</th><th>Fields</th><th>Notes</th></tr>
+<tr><td>move</td><td>x, y, w in [-1, 1]</td><td>forward, left, counter-clockwise; must be re-sent more often than every 0.5 s</td></tr>
+<tr><td>stand, sit, estop, clear</td><td></td><td>as the buttons</td></tr>
+<tr><td>arm, disarm</td><td></td><td>YES lock; disarm needs the robot sitting</td></tr>
+<tr><td>gait</td><td>name: tripod, ripple, wave</td><td></td></tr>
+<tr><td>speed</td><td>value 0.2 - 5</td><td></td></tr>
+<tr><td>pose</td><td>height, roll, pitch, yaw, shift_x, shift_y</td><td>only while standing</td></tr>
+<tr><td>autotrim, trim_clear</td><td></td><td>only while standing still</td></tr>
+<tr><td>record</td><td>on: true/false</td><td></td></tr>
+<tr><td>battery_reset</td><td></td><td>after fitting a fresh pack</td></tr>
+<tr><td>shutdown</td><td>confirm: true</td><td>sit, torque off, exit, power the Pi off</td></tr>
+<tr><td>gp_learn, gp_learn_cancel, gp_map_reset</td><td>target</td><td>pad mapping</td></tr>
+</table>
+<p>The server uses only the Python standard library, handles clients on separate threads, and is tested under 8 clients hammering commands while the control loop stays at its 20 ms target.</p>
+
+<!-- ======================================================== 12 -->
+<h2 id="deploy">12 Installation and operation</h2>
+<h3>12.1 Files on the Pi</h3>
+<table>
+<tr><th>Path</th><th>Contents</th></tr>
+<tr><td><code>/home/pibot/pxhex/</code></td><td>the program (replaced entirely on each update)</td></tr>
+<tr><td><code>~/.pxhex/foot_trim.json</code></td><td>saved foot trims</td></tr>
+<tr><td><code>~/.pxhex/gamepad_map.json</code></td><td>saved pad mapping (optional)</td></tr>
+<tr><td><code>~/.pxhex/battery.json</code></td><td>consumed-mAh counter</td></tr>
+<tr><td><code>/etc/systemd/system/pxhex.service</code></td><td>the boot service</td></tr>
+<tr><td><code>/etc/sudoers.d/pxhex-shutdown</code></td><td>lets the Shut down button power the Pi off without a password</td></tr>
+<tr><td><code>/mnt/HexapodShare/release</code>, <code>/results</code></td><td>NAS: updates are dropped in <code>release</code>; recordings and reports go to <code>results</code></td></tr>
+</table>
+<h3>12.2 Starting and stopping</h3>
+<p>pxhex starts by itself at boot (<code>pxhex.service</code>: <code>python3 -u run.py --hardware</code> as user pibot, after Bluetooth and the network; restarted 5 s after a failure, not after a clean exit). The old Interbotix service (<code>xshexapod_rpi4_boot.service</code>) is disabled; only one program can own the servo bus.</p>
+<pre><code>sudo systemctl status pxhex        # is it running
+journalctl -u pxhex -f             # live log
+sudo systemctl stop pxhex          # sits the robot down, then releases torque
+sudo systemctl start pxhex
+sudo systemctl disable pxhex       # do not start at boot</code></pre>
+<p>Manual run (service stopped): <code>cd /home/pibot/pxhex &amp;&amp; python3 -u run.py --hardware</code>. Other modes: no flag = <b>dry run</b> (simulated robot, nothing touched); <code>--simbus</code> = emulated servos through the full driver code; <code>--yes</code> = start unlocked; <code>--port N</code>; <code>--no-gamepad</code>.</p>
+<h3>12.3 Normal use</h3>
+<ol>
+<li>Power the servos (battery) and the Pi. Wait until the green LED pulses, then open <code>http://&lt;pi address&gt;:8080</code>.</li>
+<li>Check the legs are clear and E-STOP is in reach. Press <b>YES - enable motion</b> (or Options), then <b>Stand</b> (or Share). The robot rises and then re-plants and balances; wait for "settling" to clear.</li>
+<li>Drive with the sticks or the keyboard. Sit (Square) when finished.</li>
+<li>Press <b>Shut down</b> (top left) and wait until the Pi's green LED stops flashing before removing power.</li>
+</ol>
+<h3>12.4 Updating</h3>
+<p>Each release is a tarball with a top-level <code>pxhex/</code> folder. To update: stop the service, replace the folder, start it. Settings files in <code>~/.pxhex</code> survive. The Shut down button needs the one-time sudo rule: <code>echo "$USER ALL=(root) NOPASSWD: /usr/sbin/shutdown" | sudo tee /etc/sudoers.d/pxhex-shutdown &amp;&amp; sudo chmod 440 /etc/sudoers.d/pxhex-shutdown</code>.</p>
+<h3>12.5 Bench tool <code>hwtest.py</code> (stop the service first)</h3>
+<table>
+<tr><th>Command</th><th>Does</th></tr>
+<tr><td><code>status</code></td><td>read-only: model, mode, drive mode, offset, position, voltage, current, temperature of all 18 servos</td></tr>
+<tr><td><code>bench</code></td><td>read-only: bus cycle time (needs well under 20 ms)</td></tr>
+<tr><td><code>leg &lt;name&gt;</code></td><td>moves one leg a few degrees per joint, slowly, then lets it go limp (<code>--to-stand</code> first carries a sagging leg to the standing pose)</td></tr>
+<tr><td><code>--out FILE stops</code></td><td>torque off: sweep every joint to its stops by hand while it records the real range (Ctrl-C ends early and still saves)</td></tr>
+<tr><td><code>reboot &lt;id&gt;</code></td><td>reboot one servo (clears a latched hardware error)</td></tr>
+</table>
+<p>Add <code>--simbus</code> to try any command against emulated servos.</p>
+
+<!-- ======================================================== 13 -->
+<h2 id="config">13 Configuration reference (<code>config.json</code>)</h2>
+<table>
+<tr><th>Section</th><th>Keys</th></tr>
+<tr><td>geometry</td><td><code>coxa_mm</code>, <code>femur_vec_mm</code>, <code>tibia_vec_mm</code>, <code>bottom_clearance_mm</code></td></tr>
+<tr><td>leg_order, legs</td><td>leg names; per leg <code>hip_mm</code> [x, y], <code>yaw_deg</code>, <code>servo_ids</code></td></tr>
+<tr><td>joint_limits_deg</td><td>global coxa / femur / tibia [min, max]</td></tr>
+<tr><td>joint_limits_by_leg_deg</td><td>per-leg overrides (never wider than global); see section 6</td></tr>
+<tr><td>pose</td><td><code>sleep_deg</code> [0, -86, 86], <code>home_height_mm</code> 95, <code>home_radius_mm</code> 162.9075, <code>height_range_mm</code> [50, 110]</td></tr>
+<tr><td>gait</td><td><code>name</code>, <code>step_height_mm</code> 30, <code>max_stride_mm</code> 60, <code>max_yaw_stride_deg</code> 16, <code>swing_time_s_min/max</code> 0.5/1.0, <code>stride_slew_mm_s</code> 150, <code>yaw_slew_deg_s</code> 100, <code>default_speed</code> 2.0, optional <code>swing_tangent_gain</code> 0.25, <code>swing_profile</code> hermite</td></tr>
+<tr><td>rise</td><td><code>staged</code>, <code>lift_mm</code> 10, <code>up_s</code> 0.9, <code>center_s</code> 0.4, <code>down_s</code> 0.6, <code>push_s</code> 2.0, <code>balance</code> (equalise after standing)</td></tr>
+<tr><td>settle</td><td><code>enabled</code>, <code>lift_mm</code> 22, <code>up_s</code> 0.5, <code>hold_s</code> 0.25, <code>gap_s</code> 0.3</td></tr>
+<tr><td>autotrim</td><td><code>gain_mm_s_per_ma</code> 0.005, <code>max_rate_mm_s</code> 1.5, <code>converge_spread</code> 0.08, <code>converge_hold_s</code> 2, <code>balance_timeout_s</code> 60, <code>stand_timeout_s</code> 20, <code>abort_ma</code> 1600, <code>max_trim_mm</code> 12</td></tr>
+<tr><td>safety</td><td><code>watchdog_s</code> 0.5, <code>max_joint_speed_dps</code> 300 (250 on hardware), <code>rise_speed_dps</code>, <code>rise_min_s</code> (plain-rise fallback), <code>ik_hold_fault_s</code> 1.0, voltage and current warnings</td></tr>
+<tr><td>hardware</td><td><code>port</code> /dev/ttyDXL, <code>baud</code> 1000000, <code>expected_model</code> 1060, profile velocity/acceleration 0, <code>max_missed_cycles</code> 5, <code>verify_servo_config</code>, <code>zero_ticks</code> 2048, <code>max_enable_jump_deg</code> 3, <code>max_joint_speed_dps</code> 250, <code>control_hz</code> 50</td></tr>
+<tr><td>battery</td><td><code>enabled</code>, <code>persist</code>, <code>cells</code> 3, <code>capacity_mah</code> 2200, <code>internal_resistance_ohm</code> 0.06, <code>extra_load_a</code>, warn/critical percent 20/10</td></tr>
+<tr><td>gamepad</td><td><code>enabled</code>, <code>device</code> auto, <code>deadzone</code> 0.12, <code>rate_hz</code> 30, <code>retry_s</code>, <code>map_file</code></td></tr>
+<tr><td>server, beep, sim</td><td>host/port; beep device and volume; simulator servo lag and supply model</td></tr>
+</table>
+
+<!-- ======================================================== 14 -->
+<h2 id="safety">14 Safety design</h2>
+<ul>
+<li><b>Boots asleep.</b> Nothing moves and no torque is on until Stand is pressed; on the real robot the page must first be given YES.</li>
+<li><b>Every motion starts from the measured pose</b> and is rate-limited. Nothing snaps to a pose.</li>
+<li><b>Watchdog.</b> Drive commands expire after 0.5 s: a dead browser, network or pad stops the robot.</li>
+<li><b>E-STOP</b> (button, Space, pad) cuts torque on all 18 servos and latches a fault until cleared; it works even while the pad is being mapped.</li>
+<li><b>Joint limits</b> at least 3&deg; inside every measured mechanical stop, enforced three times: in the solver, in the stand-up/sit planning, and in the driver.</li>
+<li><b>Unreachable targets</b> hold the last pose and shrink the stride; the old software snapped to home.</li>
+<li><b>Servo protection:</b> hardware-error and silent-servo detection; a femur current above 1600 mA aborts the balancing; supply voltage, current and battery warnings.</li>
+<li><b>Safe start and stop:</b> goal := present before torque on; stopping the program sits the robot down first.</li>
+<li><b>Never kill the program with SIGKILL while the robot is standing</b> - the servos would stay powered and holding their last position with nothing controlling them; use <code>systemctl stop</code> or the Shut down button.</li>
+<li><b>No authentication</b> on the web page: anyone on the network can drive the robot. Keep it on a trusted network; consider a firewall rule or a reverse proxy with a password if it is ever exposed.</li>
+</ul>
+
+<!-- ======================================================== 15 -->
+<h2 id="tests">15 Tests and tools</h2>
+<p>133 automated tests (<code>python3 -m unittest discover -s tests</code>, run from the <code>tests</code> folder; about 4 minutes). They need no hardware:</p>
+<table>
+<tr><th>File</th><th>Covers</th></tr>
+<tr><td><code>test_kinematics.py</code></td><td>FK/IK round trips, branch, limits, frames, agreement with the old Interbotix numbers</td></tr>
+<tr><td><code>test_gait.py</code></td><td>no slip in stance (straight, sideways, turning), joint-speed demand, all three gaits</td></tr>
+<tr><td><code>test_robot.py</code></td><td>state machine, safety, watchdog, pose commands, a long random-command fuzz run checking every invariant</td></tr>
+<tr><td><code>test_battery.py</code></td><td>battery estimate, per-leg limits against the measured stops, the stand-up sequence (limits, no sliding), re-plant, current balancing</td></tr>
+<tr><td><code>test_hardware.py</code></td><td>the real servo driver against the emulated bus: packets, CRC, torque rules, error handling</td></tr>
+<tr><td><code>test_gamepad.py</code></td><td>button and axis mapping, learning, disconnects</td></tr>
+<tr><td><code>test_server.py</code></td><td>HTTP/SSE, bad input, concurrency and loop timing</td></tr>
+<tr><td><code>test_telemetry.py</code></td><td>supply readouts and warnings, shutdown command, beeps</td></tr>
+</table>
+
+<!-- ======================================================== 16 -->
+<h2 id="todo">16 Known issues and open items</h2>
+<ul>
+<li><b>Left-middle foot height.</b> The balancing consistently wants the left-middle foot about 8 mm lower than the model predicts (earlier caliper work suggested about 6 mm). Measuring the foot-tip positions on the stand would show whether that leg is mechanically different (printed part, servo horn offset or tibia length).</li>
+<li><b>Pause between step cycles</b> while walking: seen once in a recording; the cause is not yet found. The 0.4.1 swing change removed one source of hitch.</li>
+<li><b>PS4 Bluetooth drops.</b> A diagnostic script (<code>bt_diag2.sh</code>) has not been run yet.</li>
+<li><b>Joint speed at high speed settings.</b> Above about 1.3 to 2 the 250 deg/s limiter engages; real speed does not rise in proportion. The servo's Position P gain has not been tuned.</li>
+<li><b>Tibia maximum</b> per leg is a fixed value; making it depend on the femur angle would allow a little more reach.</li>
+<li><b>Camera and IMU</b> (BNO085 in UART mode; Camera Module 3 needs a newer OS image) have not been started.</li>
+<li><b>No web authentication</b> (see section 14).</li>
+</ul>
+
+<!-- ======================================================== 17 -->
+<h2 id="history">17 Version history</h2>
+<table>
+<tr><th>Version</th><th>Change</th></tr>
+<tr><td>0.4.0</td><td>Real servo driver; web YES lock; supply graph and consumed-mAh counter.</td></tr>
+<tr><td>0.4.1 - 0.4.3</td><td>Hermite swing path; walk recorder; hwtest reboot fix.</td></tr>
+<tr><td>0.4.4 - 0.4.5</td><td>Foot settle after standing; first staged rise.</td></tr>
+<tr><td>0.4.6 - 0.4.9</td><td>Per-leg joint limits with 3&deg; margin; ground speed; Legs table views; all 18 joints measured; right-middle limits corrected.</td></tr>
+<tr><td>0.4.10</td><td>3D mouse ignored; pad turn on axis 3; pad pitch on axis 4.</td></tr>
+<tr><td>0.4.11 - 0.4.12</td><td>Auto-trim of foot heights by femur current.</td></tr>
+<tr><td>0.5.0</td><td>New stand-up sequence (up, centre, down, push, re-plant, balance); family check removed.</td></tr>
+<tr><td>0.5.1 - 0.5.2</td><td>Defaults 95 mm / speed 2.0; Shut down button with sudo pre-check.</td></tr>
+<tr><td>0.5.3 - 0.5.4</td><td>Starts at boot; beeps; version in the header.</td></tr>
+<tr><td>0.5.5 - 0.5.7</td><td>Pad buttons: Share stand, Options enable, Square sit; pitch shown on the joystick.</td></tr>
+<tr><td>0.5.8</td><td>Controls moved into the top bar.</td></tr>
+<tr><td>0.5.9</td><td>This documentation, linked from the page.</td></tr>
+<tr><td>0.5.10</td><td>Tabbed one-screen layout (joysticks fixed, tabs 1-5), green HARDWARE badge.</td></tr>
+<tr><td>0.5.11</td><td>Faster stand-up (re-plant 1.7 s, quicker current balance, 8 s cap); no balancing when the femurs carry no load.</td></tr>
+<tr><td>0.5.12</td><td>Phone layout (portrait and landscape), pinch zoom in the 3D view.</td></tr>
+<tr><td>0.5.13</td><td>Full screen button, tighter phone landscape.</td></tr>
+<tr><td>0.5.14</td><td>Phone: warnings and fault text float under the header instead of resizing it.</td></tr>
+<tr><td>0.5.15</td><td>Phone warnings at the bottom right; 3D view scale fixed on high-density screens, zoom range 0.12x to 3x.</td></tr>
+<tr><td>0.5.16</td><td>Event log in its own tab (6 Log) with a Copy button; stray gamepad-setup click handler fixed.</td></tr>
+<tr><td>0.5.17</td><td>The 3D view's ground grid slides and turns with the measured ground speed and turn rate.</td></tr>
+<tr><td>0.5.18</td><td>The project is now called HexStrider: new page title and header, docs and README. Internal names (<code>pxhex</code> folder, service, <code>~/.pxhex</code>) are unchanged.</td></tr>
+</table>
+<p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>
+
+</main>
+</div>
+</body>
+</html>

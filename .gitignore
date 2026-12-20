@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+walk_record.csv
+.pxhex/
+*.tgz
+*.mp4

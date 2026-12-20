@@ -1,0 +1,1006 @@
+"""Robot controller: state machine, safety layer and the per-tick control step.
+
+States:   SLEEP     legs folded (or unknown after power-up / e-stop); nothing moves until 'stand'
+          RISING    moving from the measured pose to the standing pose
+          STANDING  holding the stance; also walking whenever the gait engine is active
+          SITTING   moving back to the folded pose
+          FAULT     e-stop or driver error: torque off, nothing moves until 'clear'
+Every motion starts from the MEASURED joint positions and is rate-limited, so nothing can snap to a pose.
+"""
+import json
+import math
+import os
+import threading
+import time
+
+from .kinematics import Geometry, BodyPose, IKError
+from .battery import BatteryEstimator
+from .gait import GaitEngine, GAITS
+
+STATES = ("SLEEP", "RISING", "STANDING", "SITTING", "FAULT")
+
+def _finite(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+class CommandError(Exception):
+    pass
+
+MAX_SPEED = 5.0
+
+
+class Robot(object):
+    def __init__(self, cfg, driver):
+        self.cfg = cfg
+        self.geo = Geometry(cfg)
+        self.gait = GaitEngine(self.geo, cfg)
+        self.driver = driver
+        s = cfg["safety"]
+        self.watchdog_s = float(s["watchdog_s"])
+        self.max_joint_step = math.radians(float(s["max_joint_speed_dps"]))   # rad per second
+        self.rise_speed = math.radians(float(s["rise_speed_dps"]))
+        self.rise_min = float(s["rise_min_s"])
+        self.ik_hold_fault_s = float(s["ik_hold_fault_s"])
+        self.v_low = float(s.get("voltage_warn_low_v", 0.0))
+        self.v_high = float(s.get("voltage_warn_high_v", 99.0))
+        self.i_warn = float(s.get("current_warn_a", 1e9))
+        self.battery = BatteryEstimator(cfg.get("battery"))
+        self.rec = None
+        self.settle = None
+        self.speed_v = [0.0, 0.0]            # body velocity over the floor from the stance feet, mm/s (x forward, y left)
+        self.speed_mm_s = 0.0
+        self.yaw_rate = 0.0                  # body turn rate over the floor, rad/s, + = counter-clockwise (from the stance feet, like speed_v)
+        self._prev_feet = None
+        self._prev_stance = {}
+        rc = cfg.get("rise", {})
+        self.rise_staged = bool(rc.get("staged", True))
+        self.rise_lift = float(rc.get("lift_mm", 10.0))            # how far the feet are lifted off the floor before they are put down again
+        self.rise_up_s = float(rc.get("up_s", 0.9))                # 1. pull the legs in (feet off the floor)
+        self.rise_center_s = float(rc.get("center_s", 0.4))        # 2. centre the coxas
+        self.rise_down_s = float(rc.get("down_s", 0.6))            # 3. put the feet on the floor
+        self.rise_push_s = float(rc.get("push_s", 2.0))            # 4. raise the body
+        self.stand_balance = bool(rc.get("balance", True))         # 6./7. equalise the femur currents after standing (see autotrim)
+        self.plant_off = {}                                        # feet were planted this far (x, y) from home; the re-plant moves them home
+        self.plant_rem = {}
+        self.push_plan = None
+        sc = cfg.get("settle", {})
+        self.settle_on = bool(sc.get("enabled", True))
+        self.settle_lift = float(sc.get("lift_mm", 22.0))
+        self.settle_up = float(sc.get("up_s", 0.5))
+        self.settle_hold = float(sc.get("hold_s", 0.25))
+        self.settle_gap = float(sc.get("gap_s", 0.3))
+        ac = cfg.get("autotrim", {})
+        self.at_gain = float(ac.get("gain_mm_s_per_ma", 0.005))     # a foot is raised/lowered at this speed per mA its femur is above/below the average
+        self.at_rate = float(ac.get("max_rate_mm_s", 1.5))
+        self.at_done = float(ac.get("converge_spread", 0.08))       # balanced when (max-min)/mean of the femur currents stays below this ...
+        self.at_hold = float(ac.get("converge_hold_s", 2.0))        # ... for this long
+        self.at_timeout = float(ac.get("balance_timeout_s", 60.0))
+        self.at_stand_timeout = float(ac.get("stand_timeout_s", 20.0))   # the equalising after standing up gives up after this
+        self.at_min_ma = float(ac.get("min_load_ma", 150.0))           # mean femur current below this: the feet are not carrying the robot, so there is nothing to equalise
+        self.at_settle = float(ac.get("settle_s", 0.8))              # pause after the re-plant before the loop starts, so the currents are steady
+        self.at_abort_ma = float(ac.get("abort_ma", 1600.0))        # stop at once if any femur draws more than this
+        self.at_max_trim = float(ac.get("max_trim_mm", 12.0))
+        self.trim = dict((n, float(cfg.get("foot_trim_mm", {}).get(n, 0.0))) for n in self.geo.leg_order)    # target foot height trim, mm, + = up
+        self.trim_cur = dict((n, 0.0) for n in self.geo.leg_order)  # what is applied now (slews to the target at 6 mm/s)
+        self.trim_path = None          # run.py sets this so measured trims survive a restart
+        self.autotrim = None
+        self.shutdown_cb = None                    # set by run.py: starts "sit, torque off, exit, power off"
+        self.rec_t0 = 0.0
+        self.record_path = os.path.join(os.path.expanduser("~/.pxhex"), "walk_record.csv")
+        self.battery_path = None       # run.py sets this so the consumed-mAh count survives a restart
+        self._bat_saved = 0.0
+        self.require_arm = False       # real robot: motion stays locked until the person presses YES in the web page
+        self.armed = True
+        self.history = []        # (robot time s, volts, servo amps) about 5 per second, the last 15 minutes, for the UI graph
+        self._hist_t = -1e9
+        self.lock = threading.RLock()
+        self.t = 0.0
+        self.state = "SLEEP"
+        self.fault = None
+        self.torque_on = False
+        sleep = tuple(self.geo.sleep)
+        self.q_cmd = dict((n, sleep) for n in self.geo.leg_order)
+        self.q_meas = dict(self.q_cmd)
+        self.tr = None
+        self.sit_pending = False
+        self.cmd = (0.0, 0.0, 0.0)
+        self.cmd_time = -1e9
+        self.pose = BodyPose(z=self.geo.home_height)
+        self.pose_target = self.pose.copy()
+        self.pose_good = self.pose.copy()
+        self.stance = dict((n, True) for n in self.geo.leg_order)
+        self.ik_hold_s = 0.0
+        self.ik_message = None
+        self.clip_ticks = 0
+        self.clip_recent = 0.0
+        self.notes = []          # short event log shown in the UI
+        self.stats = {"ticks": 0, "overruns": 0, "max_dt_ms": 0.0, "last_dt_ms": 0.0}
+
+    def set_lock(self, locked):
+        with self.lock:
+            self.require_arm = bool(locked)
+            self.armed = not locked
+
+    def save_battery(self):
+        if not self.battery_path:
+            return
+        try:
+            d = os.path.dirname(self.battery_path)
+            if d and not os.path.isdir(d):
+                os.makedirs(d)
+            tmp = self.battery_path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(self.battery.dump(), f)
+            os.replace(tmp, self.battery_path)
+        except (IOError, OSError, ValueError):
+            pass
+
+    def load_battery(self):
+        if not self.battery_path:
+            return
+        try:
+            with open(self.battery_path) as f:
+                self.battery.load(json.load(f))
+        except (IOError, OSError, ValueError):
+            pass
+
+    # ------------------------------------------------------------------ lifecycle
+    def start(self):
+        with self.lock:
+            self.driver.connect()
+            m = self.driver.read_joints()
+            if m:
+                self.q_meas = dict(m)
+                self.q_cmd = dict(m)
+            self._note("started with %s" % self.driver.name)
+
+    def stop(self):
+        with self.lock:
+            self.save_battery()
+            try:
+                self.driver.disable_torque()
+            finally:
+                self.torque_on = False
+                self.driver.close()
+
+    def _note(self, text):
+        self.notes.append("%7.1fs  %s" % (self.t, text))
+        del self.notes[:-12]
+
+    # ------------------------------------------------------------------ commands
+    def command(self, msg):
+        """Dispatch one command dict from the UI. Returns a short message; raises CommandError if refused."""
+        with self.lock:
+            kind = msg.get("type")
+            if kind == "shutdown":
+                if self.shutdown_cb is None:
+                    raise CommandError("shutdown is not available here")
+                if msg.get("confirm") is not True:
+                    raise CommandError("shutdown needs confirmation")
+                self.cmd = (0.0, 0.0, 0.0)
+                self.shutdown_cb()                                   # may raise CommandError (e.g. the sudo rule is missing)
+                self._note("SHUTDOWN: sitting down, cutting servo power, exiting, powering off the computer")
+                return "shutting down"
+            if kind == "move":
+                return self.cmd_move(msg.get("x"), msg.get("y"), msg.get("w"))
+            if kind == "stand":
+                return self.cmd_stand()
+            if kind == "sit":
+                return self.cmd_sit()
+            if kind == "estop":
+                return self.estop("E-STOP pressed")
+            if kind == "clear":
+                return self.cmd_clear()
+            if kind == "gait":
+                return self.cmd_gait(msg.get("name"))
+            if kind == "arm":
+                return self.cmd_arm(True)
+            if kind == "disarm":
+                return self.cmd_arm(False)
+            if kind == "battery_reset":
+                self.battery.reset(); self.save_battery(); self._note("battery counter reset (fresh battery)")
+                return "battery counter reset"
+            if kind == "record":
+                return self.cmd_record(bool(msg.get("on")))
+            if kind == "speed":
+                return self.cmd_speed(msg.get("value"))
+            if kind == "pose":
+                return self.cmd_pose(msg)
+            if kind == "autotrim":
+                return self.cmd_autotrim()
+            if kind == "trim_clear":
+                return self.cmd_trim_clear()
+            raise CommandError("unknown command %r" % (kind,))
+
+    REC_MAX = 6000                                             # 2 minutes at 50 Hz
+
+    def cmd_record(self, on):
+        """Start/stop a walk recording: commanded vs measured joints, command age, gait phase, loop timing."""
+        if on:
+            self.rec = []
+            self.rec_t0 = self.t
+            self._note("recording started")
+            return "recording"
+        rows = getattr(self, "rec", None)
+        self.rec = None
+        if not rows:
+            return "nothing recorded"
+        path = self.record_path
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+        except OSError:
+            path = os.path.join(os.path.expanduser("~/.pxhex"), "walk_record.csv"); os.makedirs(os.path.dirname(path), exist_ok=True)
+        head = ["t", "dt_ms", "state", "cmd_age_s", "cmd_x", "cmd_y", "cmd_w", "stride_x", "stride_y", "yaw", "phase", "lift", "limiter", "volts", "amps"]
+        for n in self.geo.leg_order:
+            for j in ("coxa", "femur", "tibia"):
+                head += ["%s_%s_cmd" % (n, j), "%s_%s_meas" % (n, j), "%s_%s_ma" % (n, j)]
+        with open(path, "w") as f:
+            f.write(",".join(head) + "\n")
+            for r in rows:
+                f.write(",".join(str(v) for v in r) + "\n")
+        self._note("recording saved: %s (%d rows)" % (path, len(rows)))
+        return "saved %s (%d rows)" % (path, len(rows))
+
+    def _record_row(self, dt):
+        h = self.driver.health()
+        g = self.gait
+        row = [round(self.t - self.rec_t0, 3), round(dt * 1000.0, 1), self.state, round(self.t - self.cmd_time, 2),
+               round(self.cmd[0], 2), round(self.cmd[1], 2), round(self.cmd[2], 2),
+               round(g.stride[0], 1), round(g.stride[1], 1), round(math.degrees(g.yaw), 1), round(g.phase, 3), round(g.lift_scale, 2),
+               round(self.clip_recent, 2), h.get("voltage_v"), h.get("current_a")]
+        sv = self.driver.servo_data() if hasattr(self.driver, "servo_data") else {}
+        for n in self.geo.leg_order:
+            c = self.q_cmd[n]; m = self.q_meas.get(n) if self.q_meas else None
+            ma = sv.get(n, {}).get("cur_ma") or [None, None, None]
+            for j in range(3):
+                row.append(round(math.degrees(c[j]), 1))
+                row.append(round(math.degrees(m[j]), 1) if m else "")
+                row.append(ma[j] if ma[j] is not None else "")
+        return row
+
+    def cmd_move(self, x, y, w):
+        for v in (x, y, w):
+            if not _finite(v):
+                raise CommandError("move needs numeric x, y, w")
+        if self.state != "STANDING":
+            self.cmd = (0.0, 0.0, 0.0)
+            raise CommandError("not standing")
+        self.sit_pending = False if (x or y or w) else self.sit_pending
+        self.cmd = (_clamp(float(x), -1, 1), _clamp(float(y), -1, 1), _clamp(float(w), -1, 1))
+        self.cmd_time = self.t
+        return "ok"
+
+    def cmd_arm(self, on):
+        if on:
+            if not self.armed:
+                self.armed = True
+                self._note("motion ENABLED from the web page")
+            return "motion enabled"
+        if self.state not in ("SLEEP", "FAULT"):
+            raise CommandError("sit down before locking motion")
+        if self.require_arm and self.armed:
+            self.armed = False
+            self._note("motion locked")
+        return "motion locked"
+
+    def cmd_stand(self):
+        if not self.armed:
+            raise CommandError("motion is locked: confirm with YES in the web page first")
+        if self.state == "FAULT":
+            raise CommandError("clear the fault first")
+        if self.state in ("RISING", "STANDING"):
+            self.sit_pending = False
+            return "already standing"
+        if self.state == "SITTING":
+            raise CommandError("busy sitting down")
+        self.pose = BodyPose(z=_clamp(self.pose_target.z, *self.geo.height_range))
+        self.pose_target = self.pose.copy()
+        target = self._home_joints(self.pose)          # raises CommandError if unreachable
+        try:
+            self.driver.enable_torque()
+        except Exception as e:                         # driver refused: stay put
+            self.estop("driver error: %s" % e)
+            raise CommandError("driver error: %s" % e)
+        self.torque_on = True
+        try:
+            m = self.driver.read_joints()
+        except Exception as e:
+            self.estop("driver error: %s" % e)
+            raise CommandError("driver error: %s" % e)
+        if m:
+            self.q_meas = dict(m)
+            self.q_cmd = dict(m)
+        self.plant_off = {}; self.plant_rem = {}
+        plan = self._plan_rise() if self.rise_staged else None
+        if plan:
+            self.push_plan = plan
+            q_up = dict((n, (self.q_cmd[n][0], plan["q_lift"][n][1], plan["q_lift"][n][2])) for n in self.geo.leg_order)
+            self._begin(q_up, "UP", self.rise_up_s)
+            self._note("standing up: legs pulled in, coxas centred, feet put down, then the body rises")
+        else:
+            self._begin(target, "RISING")
+            self._note("standing up (the gentle sequence does not fit inside the joint margins: plain rise)")
+        return "standing up"
+
+    def cmd_sit(self):
+        if self.state == "FAULT":
+            raise CommandError("clear the fault first")
+        if self.state in ("SLEEP", "SITTING"):
+            return "already sitting"
+        if self.state == "RISING":
+            raise CommandError("busy standing up")
+        self.cmd = (0.0, 0.0, 0.0)
+        self.autotrim = None
+        self.sit_pending = True
+        self._note("sit requested")
+        return "sitting down once stopped"
+
+    def estop(self, reason="E-STOP"):
+        self.settle = None
+        self.autotrim = None
+        try:
+            self.driver.disable_torque()
+        except Exception:
+            pass
+        self.torque_on = False
+        self.state = "FAULT"
+        self.fault = reason
+        self.tr = None
+        self.sit_pending = False
+        self.cmd = (0.0, 0.0, 0.0)
+        self.gait.reset()
+        self._note("FAULT: %s" % reason)
+        return "stopped"
+
+    def cmd_clear(self):
+        if self.state != "FAULT":
+            return "no fault"
+        try:
+            m = self.driver.read_joints()              # a servo that still reports an error keeps us in FAULT
+        except Exception as e:
+            self._note("cannot clear: %s" % e)
+            raise CommandError("cannot clear: %s" % e)
+        self.state = "SLEEP"
+        self.fault = None
+        if m:
+            self.q_meas = dict(m)
+            self.q_cmd = dict(m)
+        self._note("fault cleared; pose unknown, press Stand to rise from where the legs are")
+        return "cleared"
+
+    def cmd_gait(self, name):
+        if name not in GAITS:
+            raise CommandError("unknown gait %r" % (name,))
+        if self.gait.moving:
+            raise CommandError("stop walking before changing gait")
+        self.gait.set_gait(name)
+        self.gait.phase = 0.0
+        return "gait " + name
+
+    def cmd_speed(self, v):
+        if not _finite(v):
+            raise CommandError("speed needs a number")
+        self.gait.speed = _clamp(float(v), 0.2, MAX_SPEED)
+        return "ok"
+
+    def cmd_pose(self, m):
+        if self.state != "STANDING":
+            raise CommandError("not standing")
+        if self.autotrim is not None:
+            raise CommandError("auto-trim is running")
+        new = self.pose_target.copy()
+        lim = {"height": (self.geo.height_range[0], self.geo.height_range[1]), "roll": (-15, 15),
+               "pitch": (-15, 15), "yaw": (-20, 20), "shift_x": (-40, 40), "shift_y": (-40, 40)}
+        for key in lim:
+            if key in m:
+                if not _finite(m[key]):
+                    raise CommandError("%s must be a number" % key)
+                v = _clamp(float(m[key]), *lim[key])
+                if key == "height": new.z = v
+                elif key == "roll": new.roll = math.radians(v)
+                elif key == "pitch": new.pitch = math.radians(v)
+                elif key == "yaw": new.yaw = math.radians(v)
+                elif key == "shift_x": new.x = v
+                elif key == "shift_y": new.y = v
+        try:
+            self._home_joints(new)
+        except CommandError as e:
+            raise CommandError("pose refused: %s" % e)
+        self.pose_target = new
+        return "ok"
+
+    # ------------------------------------------------------------------ kinematics helpers
+    def _solve(self, feet, pose):
+        """feet in frame F -> joints per leg. Raises IKError carrying the leg name in .leg"""
+        out = {}
+        for n in self.geo.leg_order:
+            pb = pose.foot_f_to_body(feet[n])
+            try:
+                out[n] = self.geo.ik_leg(self.geo.body_to_leg(n, pb), leg=n)
+            except IKError as e:
+                e.leg = n
+                raise
+        return out
+
+    def _home_joints(self, pose):
+        feet = dict((n, self.geo.home_foot(n)) for n in self.geo.leg_order)
+        try:
+            return self._solve(feet, pose)
+        except IKError as e:
+            raise CommandError("%s: %s" % (e.leg, e))
+
+    def _rise_feet_pose(self, s):
+        """Push stage: the feet stay where they were planted (on the floor) while the body rises from the belly (s = 0) to the
+        standing height (s = 1)."""
+        z0 = self.geo.bottom
+        b = s * s * (3.0 - 2.0 * s)
+        pose = BodyPose(z=z0 + (self.pose.z - z0) * b)
+        return pose, dict((n, (self.push_plan["plant"][n][0], self.push_plan["plant"][n][1], 0.0)) for n in self.geo.leg_order)
+
+    def _plan_rise(self):
+        """Gentle stand-up from the belly: (1) pull femur and tibia in to lift every foot off the floor, (2) centre the coxas,
+        (3) put the feet on the floor, (4) raise the body with every foot planted so nothing slides. The legs are folded so far
+        in on the belly that a foot cannot be put on the floor at its home radius without going past the joint margins (3 degrees
+        inside the measured stops), so each foot is planted a few mm further out, at the nearest radius where the lifted pose,
+        the planted pose and the whole rise stay inside every joint's limits; the tripod re-plant after standing up then moves
+        it to its home position. The lift is reduced if that is what it takes. None if nothing fits (plain rise instead)."""
+        g = self.geo
+        z0 = g.bottom
+        zt = self.pose.z
+        def feasible(n, r, zleg):
+            try:
+                g.ik_leg((r, 0.0, zleg), leg=n)
+                return True
+            except IKError:
+                return False
+        for lift in (10.0, 8.0, 6.0, 4.0, 2.0):
+            if lift > self.rise_lift:
+                continue
+            zs = [-z0 + lift, -z0] + [-(z0 + (zt - z0) * k / 20.0) for k in range(1, 21)]
+            radius = {}
+            for n in g.leg_order:
+                r = g.home_radius
+                while r <= g.home_radius + 25.0 and not all(feasible(n, r, z) for z in zs):
+                    r += 0.5
+                if r > g.home_radius + 25.0:
+                    break
+                radius[n] = r
+            if len(radius) < len(g.leg_order):
+                continue
+            plant = {}
+            for n in g.leg_order:
+                hx, hy, _ = g.home_foot(n)
+                px, py = g.hip[n]
+                k = radius[n] / g.home_radius
+                plant[n] = (px + (hx - px) * k, py + (hy - py) * k)
+            belly = BodyPose(z=z0)
+            try:
+                q_lift = self._solve(dict((n, (plant[n][0], plant[n][1], lift)) for n in g.leg_order), belly)
+                q_floor = self._solve(dict((n, (plant[n][0], plant[n][1], 0.0)) for n in g.leg_order), belly)
+            except IKError:
+                continue
+            return {"plant": plant, "lift": lift, "q_lift": q_lift, "q_floor": q_floor}
+        return None
+
+    def _begin(self, target, next_state, dur=None):
+        # Start from the last COMMANDED pose so the command stream stays continuous. (cmd_stand has already set
+        # q_cmd to the measured pose when the torque was just enabled, which is the only case that matters.)
+        q0 = self.q_cmd
+        if dur is None:
+            dmax = 0.0
+            for n in self.geo.leg_order:
+                for a, b in zip(q0[n], target[n]):
+                    dmax = max(dmax, abs(a - b))
+            dur = max(self.rise_min, dmax / self.rise_speed)
+        self.tr = {"t": 0.0, "dur": dur, "q0": dict(q0), "q1": dict(target), "next": next_state}
+        self.state = {"RISING": "RISING", "UP": "RISING", "CENTER": "RISING", "DOWN": "RISING", "SITTING": "SITTING"}.get(next_state, self.state)
+        self.gait.reset()
+
+    # ------------------------------------------------------------------ control step
+    def step(self, dt):
+        """Advance the robot by dt seconds (called at ~50 Hz)."""
+        with self.lock:
+            if dt > 0.1:
+                self.stats["overruns"] += 1
+                dt = 0.1
+            self.t += dt
+            self.stats["ticks"] += 1
+            try:
+                self.driver.tick(dt)
+                m = self.driver.read_joints()
+                if m:
+                    self.q_meas = dict(m)
+                self._sample_supply(dt)
+                if self.state in ("RISING", "SITTING"):
+                    self._step_transition(dt)
+                elif self.state == "STANDING":
+                    self._step_standing(dt)
+                elif self.state == "SLEEP" and self.torque_on:
+                    self.driver.write_joints(self.q_cmd)       # keep holding the folded pose
+                if self.state != "STANDING":
+                    self.autotrim = None
+                    if self.state in ("SLEEP", "SITTING", "FAULT"):
+                        self.plant_off = {}; self.plant_rem = {}
+                    if self.state != "WALKING":
+                        self.trim_cur = dict((n, 0.0) for n in self.geo.leg_order)
+                    self.speed_v = [0.0, 0.0]; self.speed_mm_s = 0.0; self.yaw_rate = 0.0; self._prev_feet = None
+                if getattr(self, "rec", None) is not None:
+                    self.rec.append(self._record_row(dt))
+                    if len(self.rec) >= self.REC_MAX:
+                        self.cmd_record(False)
+            except Exception as e:                             # driver or logic failure: stop safely
+                if self.state != "FAULT":
+                    self.estop("controller error: %s" % e)
+
+    def _sample_supply(self, dt):
+        h = self.driver.health()
+        v, a = h.get("voltage_v"), h.get("current_a")
+        self.battery.update(dt, v, a)
+        if self.battery_path and self.t - self._bat_saved >= 30.0:
+            self._bat_saved = self.t
+            self.save_battery()
+        if isinstance(v, (int, float)) and self.t - self._hist_t >= 0.2:
+            self._hist_t = self.t
+            self.history.append((round(self.t, 1), round(float(v), 2), round(float(a or 0.0), 2)))
+            if len(self.history) > 4500:
+                del self.history[:len(self.history) - 4500]
+
+    def supply_history(self):
+        with self.lock:
+            return {"t": round(self.t, 1), "samples": [list(x) for x in self.history]}
+
+    def _step_transition(self, dt):
+        tr = self.tr
+        kind_push = tr.get("kind") == "push"
+        tr["t"] += dt
+        s = min(1.0, tr["t"] / tr["dur"])
+        e = s * s * (3.0 - 2.0 * s)
+        q = {}
+        if tr.get("kind") == "push":
+            pose, feet = self._rise_feet_pose(s)
+            q = self._solve(feet, pose)
+        else:
+            for n in self.geo.leg_order:
+                q[n] = tuple(a + (b - a) * e for a, b in zip(tr["q0"][n], tr["q1"][n]))
+        self.q_cmd = q
+        self.driver.write_joints(q)
+        if s >= 1.0 and tr["next"] == "UP":
+            self._begin(self.push_plan["q_lift"], "CENTER", self.rise_center_s)
+            return
+        if s >= 1.0 and tr["next"] == "CENTER":
+            self._begin(self.push_plan["q_floor"], "DOWN", self.rise_down_s)
+            return
+        if s >= 1.0 and tr["next"] == "DOWN":
+            self.tr = {"t": 0.0, "dur": self.rise_push_s, "kind": "push", "next": "RISING"}
+            return
+        if s >= 1.0:
+            nxt = tr["next"]
+            self.tr = None
+            if nxt == "RISING":
+                self.state = "STANDING"
+                self.gait.reset()
+                self.pose_good = self.pose.copy()
+                self._note("standing")
+                if self.push_plan and kind_push:
+                    for n in self.geo.leg_order:
+                        hx, hy, _ = self.geo.home_foot(n)
+                        px, py = self.push_plan["plant"][n]
+                        if abs(px - hx) + abs(py - hy) > 0.05:
+                            self.plant_off[n] = (px - hx, py - hy)
+                            self.plant_rem[n] = 1.0
+                if self.settle_on:
+                    self.settle = {"t": 0.0, "phase": "groups"}
+                    self._note("re-planting each tripod group so no foot is left bound or dragging")
+                else:
+                    self.plant_off = {}; self.plant_rem = {}
+                    self._autotrim_begin("stand")
+            else:
+                self.state = "SLEEP"
+                self._note("sitting")
+
+    def _update_speed(self, dt, feet, stance):
+        """Ground speed of the body: a foot in stance stays put on the floor, so the body moves the opposite way to it."""
+        vx = vy = wz = 0.0; k = 0
+        if self._prev_feet is not None and dt > 0:
+            for n, f in feet.items():
+                if stance.get(n) and self._prev_stance.get(n) and n in self._prev_feet:
+                    p = self._prev_feet[n]
+                    vx -= (f[0] - p[0]) / dt; vy -= (f[1] - p[1]) / dt; k += 1
+                    d = math.atan2(f[1], f[0]) - math.atan2(p[1], p[0])         # a foot fixed on the floor turns the opposite way to the body
+                    d = (d + math.pi) % (2.0 * math.pi) - math.pi
+                    wz -= d / dt
+        if k:
+            vx /= k; vy /= k; wz /= k
+        a = min(1.0, dt / 0.35)                                  # smooth over about a third of a second
+        self.speed_v[0] += (vx - self.speed_v[0]) * a; self.speed_v[1] += (vy - self.speed_v[1]) * a
+        self.yaw_rate += (wz - self.yaw_rate) * a
+        self.speed_mm_s = math.hypot(*self.speed_v)
+        self._prev_feet = dict(feet); self._prev_stance = dict(stance)
+
+    def _lift_k(self, u):
+        """0..1..0 lift profile over one lift-hold-lower of length settle_up + settle_hold + settle_up."""
+        if u < self.settle_up:
+            k = u / self.settle_up
+        elif u < self.settle_up + self.settle_hold:
+            k = 1.0
+        else:
+            k = 1.0 - (u - self.settle_up - self.settle_hold) / self.settle_up
+        return k * k * (3.0 - 2.0 * k)
+
+    def _settle_feet(self, dt, feet, stance):
+        """Re-plant: lift each tripod group a little and put it down again. A foot that was planted a few mm off its home position
+        (see _plan_rise), or dragged across the floor, is carried to its home position while it is in the air."""
+        st = self.settle
+        st["t"] += dt
+        t = st["t"]
+        one = self.settle_up + self.settle_hold + self.settle_up
+        feet = dict(feet); stance = dict(stance)
+        def lift(names, u):
+            if 0.0 <= u < one:
+                k = self._lift_k(u)
+                for n in names:
+                    x, y, z = feet[n]
+                    feet[n] = (x, y, z + self.settle_lift * k)
+                    stance[n] = False
+                    if n in self.plant_rem:                                   # slide the foot home once it is clear of the floor
+                        w = max(0.0, min(1.0, (k - 0.25) / 0.35))
+                        self.plant_rem[n] = min(self.plant_rem[n], 1.0 - w * w * (3.0 - 2.0 * w))
+        groups = [[n for n, o in GAITS["tripod"][1].items() if o == 0.0], [n for n, o in GAITS["tripod"][1].items() if o != 0.0]]
+        for gi, names in enumerate(groups):
+            lift(names, t - gi * (one + self.settle_gap))
+        if t >= 2 * one + self.settle_gap:
+            self.settle = None
+            self.plant_rem = dict((n, 0.0) for n in self.plant_rem)
+            self._note("re-planted: all feet at their home positions")
+            if self.autotrim is None:
+                self._autotrim_begin("stand")
+        return feet, stance
+
+    # ------------------------------------------------------------------ auto-trim of the foot heights
+    def _femur_ma(self):
+        sv = self.driver.servo_data() if hasattr(self.driver, "servo_data") else {}
+        out = {}
+        for n in self.geo.leg_order:
+            c = sv.get(n, {}).get("cur_ma")
+            if not c or c[1] is None:
+                return None
+            out[n] = float(c[1])
+        return out
+
+    @staticmethod
+    def _spread(f):
+        v = [abs(x) for x in f.values()]
+        m = sum(v) / len(v)
+        return (max(v) - min(v)) / m if m > 1e-6 else 0.0
+
+    def _autotrim_begin(self, mode):
+        """mode "stand": equalise the femur currents once (starting from the saved trims) as the last step of standing up.
+        mode "full": the Auto-trim button: equalise, re-plant every foot, equalise again."""
+        if mode == "stand" and not self.stand_balance:
+            self._note("ready to walk")
+            return
+        if self._femur_ma() is None:
+            self._note("ready to walk (no servo currents to equalise)")
+            return
+        self.cmd = (0.0, 0.0, 0.0)
+        self.autotrim = {"mode": mode, "phase": "settle", "t": 0.0, "stage": 0, "f": {}, "before": None, "start": dict(self.trim), "ok_t": 0.0, "frozen": set()}
+
+    def cmd_autotrim(self):
+        if self.state != "STANDING":
+            raise CommandError("stand first (and stop walking)")
+        if self.settle is not None:
+            raise CommandError("wait for the re-plant to finish")
+        if self.autotrim is not None:
+            raise CommandError("auto-trim is already running")
+        if self._femur_ma() is None:
+            raise CommandError("no servo currents available")
+        self._autotrim_begin("full")
+        self._note("auto-trim: raising feet whose femur draws more than the average and lowering the others until all six femur currents are equal")
+        return "auto-trim started"
+
+    def cmd_trim_clear(self):
+        if self.autotrim is not None:
+            raise CommandError("auto-trim is running")
+        self.trim = dict((n, 0.0) for n in self.geo.leg_order)
+        self.save_trims()
+        self._note("foot trims cleared")
+        return "trims cleared"
+
+    def load_trims(self):
+        try:
+            with open(self.trim_path) as f:
+                d = json.load(f)
+            for n in self.geo.leg_order:
+                if isinstance(d.get(n), (int, float)) and abs(d[n]) <= self.at_max_trim:
+                    self.trim[n] = float(d[n])
+        except (IOError, OSError, ValueError, AttributeError, TypeError):
+            pass
+
+    def save_trims(self):
+        if not self.trim_path:
+            return
+        try:
+            os.makedirs(os.path.dirname(self.trim_path), exist_ok=True)
+            with open(self.trim_path, "w") as f:
+                json.dump(dict((n, round(v, 2)) for n, v in self.trim.items()), f)
+        except (IOError, OSError) as e:
+            self._note("could not save the foot trims: %s" % e)
+
+    def _at_to(self, phase, **kw):
+        at = self.autotrim
+        at["phase"] = phase
+        at["t"] = 0.0
+        at.update(kw)
+
+    def _autotrim_step(self, dt):
+        """One tick of the femur-current equaliser, with all six feet on the floor. Phase "balance": every foot is moved at the same
+        time, at a speed proportional to how far its femur current is from the average of the six: a femur drawing more is raised
+        (it presses less), one drawing less is lowered. This is a slow integrating loop, so the way the body shares its weight
+        between the legs settles by itself. When the currents have stayed alike for a moment the trims are kept.
+        mode "stand" (last step of standing up) ends there; mode "full" (the Auto-trim button) then re-plants every foot (the same
+        lift of each tripod group) and equalises once more, so it ends in the state the robot will be walking from."""
+        at = self.autotrim
+        at["t"] += dt
+        t = at["t"]
+        cur = self._femur_ma()
+        if cur is None:
+            self.autotrim = None
+            self._note("auto-trim stopped: no servo currents")
+            return {}
+        f = at["f"]
+        for n, v in cur.items():
+            f[n] = v if n not in f else f[n] + 0.2 * (v - f[n])
+        if max(abs(v) for v in cur.values()) > self.at_abort_ma:
+            self.autotrim = None
+            self._note("auto-trim stopped: a femur drew more than %d mA" % self.at_abort_ma)
+            return {}
+        ph = at["phase"]
+        legs = self.geo.leg_order
+        if ph == "settle":
+            if t >= self.at_settle:
+                if at["before"] is None:
+                    at["before"] = dict(f)
+                mean0 = sum(abs(v) for v in f.values()) / max(1, len(f))
+                if mean0 < self.at_min_ma:
+                    self._note("balancing skipped: the femurs draw only %d mA on average (under %d), so the feet are not carrying the robot's weight (on blocks? torque low?) and the currents are just noise; foot trims left unchanged" % (round(mean0), round(self.at_min_ma)))
+                    self.autotrim = None
+                    return {}
+                at["sp0"] = self._spread(f)
+                self._at_to("balance", ok_t=0.0)
+            return {}
+        if ph == "balance":
+            live = [n for n in legs if n not in at["frozen"]]
+            mean = sum(abs(f[n]) for n in live) / max(1, len(live))
+            for n in live:
+                e = abs(f[n]) - mean                                   # mA above the average: raise this foot
+                rate = max(-self.at_rate, min(self.at_rate, self.at_gain * e))
+                new = self.trim[n] + rate * dt
+                if abs(new) >= self.at_max_trim:
+                    new = max(-self.at_max_trim, min(self.at_max_trim, new))
+                    at["frozen"].add(n)                                 # cannot be evened out within the allowed trim
+                    self._note("auto-trim: %s reached the %.0f mm trim limit without matching the others; leaving it at its starting height" % (n.replace("_", " "), self.at_max_trim))
+                self.trim[n] = new
+            sp = self._spread(dict((n, f[n]) for n in live)) if len(live) > 1 else 0.0
+            limit = self.at_stand_timeout if at["mode"] == "stand" else self.at_timeout
+            at["ok_t"] = at["ok_t"] + dt if sp < self.at_done else 0.0
+            if at["ok_t"] >= self.at_hold or t >= limit:
+                if t >= limit and at["ok_t"] < self.at_hold:
+                    self._note("auto-trim: not balanced after %d s (spread %d%%); keeping the best so far" % (limit, round(100 * sp)))
+                    if sp >= 0.9 * at.get("sp0", 0.0):                    # no better than it started: undo everything
+                        for n in live:
+                            self.trim[n] = at["start"][n]
+                        self._note("auto-trim: no improvement (spread %d%% -> %d%%); foot trims left as they were" % (round(100 * at.get("sp0", 0.0)), round(100 * sp)))
+                    for n in live:
+                        if abs(abs(f[n]) - mean) > 0.25 * mean:         # legs still far from the average: do not trust them
+                            at["frozen"].add(n)
+                            self._note("auto-trim: %s could not be matched to the average femur current; leaving it at its starting height" % n.replace("_", " "))
+                for n in at["frozen"]:
+                    self.trim[n] = at["start"][n]
+                if at["mode"] == "full" and at["stage"] == 0:
+                    self.save_trims()
+                    if self.settle_on:
+                        self.settle = {"t": 0.0, "phase": "groups"}
+                        self._note("auto-trim: trims found; re-planting all the feet, then equalising once more")
+                    at["stage"] = 1
+                    self._at_to("replant")
+                    return {}
+                self._at_finish()
+            return {}
+        if ph == "replant":
+            if self.settle is None:
+                self._at_to("balance", ok_t=0.0, start=dict(self.trim), frozen=set(), sp0=self._spread(at["f"]))
+            return {}
+        return {}
+
+    def _at_finish(self):
+        at = self.autotrim
+        f, b = at["f"], at["before"]
+        self.save_trims()
+        self._note("%s: femur currents %d..%d mA before, %d..%d mA after (spread %d%% -> %d%%); foot trims (mm, + = up): %s" % (
+            "ready to walk" if at["mode"] == "stand" else "auto-trim done",
+            min(abs(x) for x in b.values()), max(abs(x) for x in b.values()), min(abs(x) for x in f.values()),
+            max(abs(x) for x in f.values()), round(100 * self._spread(b)), round(100 * self._spread(f)),
+            ", ".join("%s %+.1f" % (n.replace("_", " "), v) for n, v in self.trim.items())))
+        self.autotrim = None
+
+    def _slew_pose(self, dt):
+        p, t = self.pose, self.pose_target
+        def mv(a, b, rate):
+            d = b - a
+            st = rate * dt
+            return b if abs(d) <= st else a + math.copysign(st, d)
+        p.x, p.y, p.z = mv(p.x, t.x, 60.0), mv(p.y, t.y, 60.0), mv(p.z, t.z, 50.0)
+        r = math.radians(40.0)
+        p.roll, p.pitch, p.yaw = mv(p.roll, t.roll, r), mv(p.pitch, t.pitch, r), mv(p.yaw, t.yaw, r)
+
+    def _step_standing(self, dt):
+        cmd = self.cmd
+        if self.t - self.cmd_time > self.watchdog_s or self.settle is not None or self.autotrim is not None:
+            cmd = (0.0, 0.0, 0.0)                              # watchdog: no recent command means stop; no walking while settling
+        self._slew_pose(dt)
+        self.gait.update(cmd, dt)
+        feet, stance = self.gait.feet()
+        if self.settle is not None:
+            feet, stance = self._settle_feet(dt, feet, stance)
+        if self.plant_off:                                       # feet planted off home while standing up: carried home during the re-plant
+            keep = False
+            for n, (dx, dy) in self.plant_off.items():
+                rem = self.plant_rem.get(n, 0.0)
+                if rem > 0.0:
+                    keep = True
+                    x, y, z = feet[n]
+                    feet[n] = (x + dx * rem, y + dy * rem, z)
+            if not keep:
+                self.plant_off = {}
+        off = self._autotrim_step(dt) if self.autotrim is not None else {}
+        for n in self.geo.leg_order:                          # per-leg foot height trim (+ the leg being measured by auto-trim)
+            d = self.trim[n] - self.trim_cur[n]
+            self.trim_cur[n] += max(-6.0 * dt, min(6.0 * dt, d))
+            dz = self.trim_cur[n] + off.get(n, 0.0)
+            if dz:
+                x, y, z = feet[n]
+                feet[n] = (x, y, z + dz)
+        self._update_speed(dt, feet, stance)
+        try:
+            q = self._solve(feet, self.pose)
+            self.ik_hold_s = 0.0
+            self.ik_message = None
+            self.gait.limit = min(1.0, self.gait.limit + 0.4 * dt)
+            self.pose_good = self.pose.copy()
+        except IKError as e:
+            # Unreachable this tick: hold the last good joints (never snap home) and shrink the stride limit.
+            self.ik_hold_s += dt
+            self.ik_message = "%s: %s" % (e.leg, e)
+            self.gait.limit = max(0.0, self.gait.limit - 3.0 * dt)
+            if self.ik_hold_s > self.ik_hold_fault_s:
+                self.cmd = (0.0, 0.0, 0.0)
+                self.pose = self.pose_good.copy()
+                self.pose_target = self.pose_good.copy()
+                self.ik_hold_s = 0.0
+                self._note("target unreachable (%s): stride cancelled, pose reverted" % self.ik_message)
+            self.driver.write_joints(self.q_cmd)
+            return
+        self.stance = stance
+        # joint speed limiter
+        step = self.max_joint_step * dt
+        clipped = False
+        out = {}
+        for n in self.geo.leg_order:
+            cur = self.q_cmd[n]
+            new = []
+            for a, b in zip(cur, q[n]):
+                d = b - a
+                if abs(d) > step:
+                    d = math.copysign(step, d)
+                    clipped = True
+                new.append(a + d)
+            out[n] = tuple(new)
+        self.clip_recent = self.clip_recent * (1.0 - min(1.0, 2.0 * dt)) + (1.0 if clipped else 0.0) * min(1.0, 2.0 * dt)
+        if clipped:
+            self.clip_ticks += 1
+        self.q_cmd = out
+        self.driver.write_joints(out)
+        if self.sit_pending and not self.gait.moving:
+            self.sit_pending = False
+            self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "SITTING")
+            self._note("sitting down")
+
+    # ------------------------------------------------------------------ telemetry
+    def info(self):
+        g = self.geo
+        from . import __version__
+        return {"version": __version__, "driver": self.driver.name, "simulation": bool(self.driver.is_simulation),
+                "legs": g.leg_order, "hips": dict((n, g.hip[n]) for n in g.leg_order),
+                "yaws": dict((n, math.degrees(g.yaw[n])) for n in g.leg_order),
+                "servo_ids": g.servo_ids, "gaits": sorted(GAITS), "height_range": g.height_range,
+                "needs_arm": self.require_arm, "supply": {"v_low": self.v_low, "v_high": self.v_high, "i_warn": self.i_warn,
+                           "battery": self.battery.enabled, "cells": self.battery.cells, "capacity_mah": self.battery.capacity_mah},
+                "home_height": g.home_height, "limits_deg": [[math.degrees(a) for a in l] for l in g.limits]}
+
+    def snapshot(self):
+        with self.lock:
+            g = self.geo
+            q = self.q_meas
+            if self.state == "STANDING":
+                pose = self.pose
+            else:
+                # Not under gait control: rest the body on its belly or on the feet, whichever is higher.
+                low = 0.0
+                for n in g.leg_order:
+                    low = max(low, -g.leg_to_body(n, g.fk_leg(q[n])["foot"])[2])
+                pose = BodyPose(z=max(g.bottom, low))
+            legs = {}
+            for n in g.leg_order:
+                pts = g.leg_points_body(n, q[n])
+                legs[n] = {"q": [round(math.degrees(a), 2) for a in q[n]],
+                           "err": [round(math.degrees(a - b), 2) for a, b in zip(self.q_cmd[n], q[n])],
+                           "pts": dict((k, [round(c, 1) for c in pose.body_to_f(v)]) for k, v in pts.items()),
+                           "stance": bool(self.stance.get(n, True))}
+            sv = self.driver.servo_data() if hasattr(self.driver, "servo_data") else {}
+            for n in legs:
+                if n in sv:
+                    legs[n]["servo"] = sv[n]
+            warns = []
+            if self.ik_message:
+                warns.append("reach limit: " + self.ik_message)
+            if self.gait.limit < 0.98:
+                warns.append("stride limited to %d%% by leg reach" % round(self.gait.limit * 100))
+            if self.clip_recent > 0.3:
+                warns.append("joint speed limiter active")
+            dh = self.driver.health()
+            v, amps = dh.get("voltage_v"), dh.get("current_a")
+            if isinstance(v, (int, float)):
+                if v < self.v_low:
+                    warns.append("servo supply LOW: %.1f V" % v)
+                elif v > self.v_high:
+                    warns.append("servo supply HIGH: %.1f V" % v)
+            lat = dh.get("usb_latency_ms")
+            if isinstance(lat, (int, float)) and lat > 4:
+                warns.append("USB serial latency timer is %d ms (should be 1): servo bus will be slow" % lat)
+            if isinstance(amps, (int, float)) and amps > self.i_warn:
+                warns.append("servo current high: %.1f A" % amps)
+            bat = self.battery.status()
+            if bat and not bat["warming_up"]:
+                if bat["pct"] <= self.battery.crit_pct:
+                    warns.append("battery about %d%%: land and swap it soon" % bat["pct"])
+                elif bat["pct"] <= self.battery.warn_pct:
+                    warns.append("battery low: about %d%%" % bat["pct"])
+            walking = self.state == "STANDING" and self.gait.moving
+            return {"t": round(self.t, 2), "state": "WALKING" if walking else self.state, "fault": self.fault,
+                    "torque": self.torque_on, "gait": self.gait.name, "speed": self.gait.speed,
+                    "cmd": list(self.cmd), "watchdog_age": round(min(99.0, self.t - self.cmd_time), 2),
+                    "phase": round(self.gait.phase, 3), "stride": [round(v, 1) for v in self.gait.stride],
+                    "yaw_stride_deg": round(math.degrees(self.gait.yaw), 1),
+                    "body": {"x": round(pose.x, 1), "y": round(pose.y, 1), "z": round(pose.z, 1),
+                             "roll": round(math.degrees(pose.roll), 2), "pitch": round(math.degrees(pose.pitch), 2),
+                             "yaw": round(math.degrees(pose.yaw), 2)},
+                    "target_height": round(self.pose_target.z, 1),
+                    "legs": legs, "warnings": warns, "notes": list(self.notes),
+                    "stats": dict(self.stats), "sit_pending": self.sit_pending,
+                    "transition": None if not self.tr else round(min(1.0, self.tr["t"] / self.tr["dur"]), 2),
+                    "driver": dh, "battery": bat, "armed": self.armed, "recording": self.rec is not None, "settling": self.settle is not None or (self.autotrim is not None and self.autotrim.get("mode") == "stand"),
+                    "autotrim": None if self.autotrim is None else {"phase": self.autotrim["phase"], "pass": self.autotrim["stage"] + 1, "mode": self.autotrim["mode"],
+                        "leg": None},
+                    "trim": dict((n, round(v, 1)) for n, v in self.trim_cur.items()),
+                    "speed": {"mm_s": round(self.speed_mm_s, 1), "vx": round(self.speed_v[0], 1), "vy": round(self.speed_v[1], 1), "wz_dps": round(math.degrees(self.yaw_rate), 1)}}
+
+    # ------------------------------------------------------------------ real-time loop
+    def run_loop(self, stop_event, hz=50.0):
+        period = 1.0 / hz
+        nxt = time.monotonic()
+        last = nxt
+        while not stop_event.is_set():
+            now = time.monotonic()
+            self.step(now - last)
+            self.stats["last_dt_ms"] = round((now - last) * 1000.0, 1)
+            self.stats["max_dt_ms"] = max(self.stats["max_dt_ms"], self.stats["last_dt_ms"])
+            last = now
+            nxt += period
+            delay = nxt - time.monotonic()
+            if delay < -0.2:                    # fell far behind: resync instead of bursting
+                nxt = time.monotonic()
+                delay = 0.0
+            if delay > 0:
+                stop_event.wait(delay)
