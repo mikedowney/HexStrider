@@ -6,6 +6,8 @@ HexStrider replaced the Interbotix ROS1 software on a hexapod with custom printe
 
 Internally the code, folder, systemd unit and settings directory are still called `pxhex` (`pxhex.service`, `~/.pxhex`). Only the visible name changed.
 
+**Documentation (rendered):** https://mikedowney.github.io/HexStrider/pxhex/web/docs.html
+
 ## Videos
 
 | | | | |
@@ -216,7 +218,7 @@ In daily use on the real robot: standing, walking, current balancing, start at b
 
 ## Documentation
 
-Run the program and open `/docs`, or open `pxhex/web/docs.html` in a browser.
+Read it online at https://mikedowney.github.io/HexStrider/pxhex/web/docs.html, or run the program and open `/docs`, or open `pxhex/web/docs.html` in a browser.
 
 ## License
 
