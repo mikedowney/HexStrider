@@ -249,8 +249,8 @@ svg text{font-family:system-ui,sans-serif}
 <h3 id="compute">2.4 Computer, bus and power</h3>
 <table>
 <tr><th>Item</th><th>Detail</th></tr>
-<tr><td>Computer</td><td>Raspberry Pi 4, hostname <code>pibot</code>, Ubuntu 20.04.6, kernel 5.4, Python 3.8. (A newer Raspberry Pi OS would be needed for the Pi Camera Module 3.) Web page on port 8080.</td></tr>
-<tr><td>Servo bus adapter</td><td>ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014). The udev rule from the Interbotix install makes it <code>/dev/ttyDXL</code> (a link to <code>ttyUSB0</code>). The FTDI latency timer must be 1 ms; the page warns if it is not.</td></tr>
+<tr><td>Computer</td><td>Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie, kernel 6.18), Python 3.13. Until 2026-12-29 it ran Ubuntu 20.04, which cannot use the Pi Camera Module 3. Web page on port 8080.</td></tr>
+<tr><td>Servo bus adapter</td><td>ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014). The rule in <code>deploy/99-hexstrider.rules</code> makes it <code>/dev/ttyDXL</code> (a link to <code>ttyUSB0</code>). The FTDI latency timer must be 1 ms; the page warns if it is not.</td></tr>
 <tr><td>Servo power</td><td>3-cell LiPo, 2200 mAh (config). A fresh pack is 12.6 V; warnings at 10.0 V low and 12.8 V high, 8 A current. The charge estimate in the graph header assumes this pack.</td></tr>
 <tr><td>Gamepad</td><td>PS4 controller ("Wireless Controller", 054c:09cc) paired and trusted over the Pi's Bluetooth; read from <code>/dev/input/js0</code>.</td></tr>
 <tr><td>Network</td><td>Wi-Fi (wlan0) and Ethernet. The web UI has <b>no password</b>: keep the robot on a trusted network.</td></tr>
@@ -662,7 +662,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <li><b>PS4 Bluetooth drops.</b> A diagnostic script (<code>bt_diag2.sh</code>) has not been run yet.</li>
 <li><b>Joint speed at high speed settings.</b> Above about 1.3 to 2 the 250 deg/s limiter engages; real speed does not rise in proportion. The servo's Position P gain has not been tuned.</li>
 <li><b>Tibia maximum</b> per leg is a fixed value; making it depend on the femur angle would allow a little more reach.</li>
-<li><b>Camera and IMU</b> (BNO085 in UART mode; Camera Module 3 needs a newer OS image) have not been started.</li>
+<li><b>Camera and IMU</b> (BNO085 in UART-RVC mode on GPIO5; Camera Module 3 Wide NoIR) are connected and tested, but the software does not use them yet.</li>
 <li><b>No web authentication</b> (see section 14).</li>
 </ul>
 

@@ -61,11 +61,11 @@ The documentation page covers all of this in depth, with equations and a worked 
 | Robot | PhantomX Hexapod MK-IV (Interbotix, now discontinued) with custom printed legs. Six legs, three joints each: coxa, femur, tibia |
 | Servos | 18 × Dynamixel XL430-W250 (model number 1060), IDs 1-18 |
 | Servo adapter | ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014) |
-| Computer | Raspberry Pi 4, Ubuntu 20.04, Python 3.8 |
+| Computer | Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie), Python 3.13 |
 | Power | 3S LiPo (2200 mAh in the config) for the servos; a separate supply for the Pi |
 | Controller | PS4 pad over Bluetooth (optional), or any browser |
 
-Only the Raspberry Pi 4 on Ubuntu 20.04 has been tested. Any Linux computer with a USB port should work in principle. The controller needs only Python 3.7 or newer and no packages.
+Tested on a Raspberry Pi 4 with Raspberry Pi OS Lite (Trixie), and before that with Ubuntu 20.04. Any Linux computer with a USB port should work in principle. The controller needs only Python 3.7 or newer and no packages.
 
 ## Getting it running on your own hardware
 

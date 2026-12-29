@@ -192,3 +192,5 @@ The visible name is now **HexStrider**: browser tab title, page header, document
 - If a joint draws more than 900 mA or lags more than 10 degrees for 0.15 s while curling, the legs go back to sitting and the log names the joint.
 - **Fixed:** pressing Stand with the legs folded past the walking limits (for example by hand) made the driver snap the tibias to their limit in one step, more than 20 degrees. They now unfold slowly before the normal stand-up.
 - Shutting down in the middle of sitting or curling now waits for the move to finish before cutting torque.
+
+Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI latency timer, because one line matched the wrong device level. Corrected, and gamepads are now readable without extra groups. HexStrider now runs on Raspberry Pi OS Lite (Trixie).
