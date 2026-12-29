@@ -19,6 +19,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+from pxhex.camera import Camera
+from pxhex.imu import Imu
 from pxhex.kinematics import Geometry
 from pxhex.drivers import SimDriver
 from pxhex.robot import Robot, CommandError
@@ -81,6 +83,7 @@ def main(argv=None):
     ap.add_argument("--simbus", action="store_true", help="full servo-bus code path against emulated servos (no hardware)")
     ap.add_argument("--yes", action="store_true", help="start with motion already enabled, skipping the YES button in the web page (for a service)")
     ap.add_argument("--no-gamepad", action="store_true", help="do not read a gamepad connected to this machine")
+    ap.add_argument("--camera", action="store_true", help="show the Pi camera in a dry run too")
     args = ap.parse_args(argv)
     if args.hardware and args.simbus:
         print("Choose one of --hardware and --simbus.")
@@ -117,12 +120,18 @@ def main(argv=None):
     if gcfg.get("enabled", True) and not args.no_gamepad:
         pad = Gamepad(robot, gcfg)
         pad.start()
+    imu = camera = None
+    if args.hardware and cfg.get("imu", {}).get("enabled", True):
+        imu = Imu(cfg.get("imu", {}))
+        imu.start()
+    if (args.hardware or args.camera) and cfg.get("camera", {}).get("enabled", True):
+        camera = Camera(cfg.get("camera", {}))
     stop = threading.Event()
     hz = float(cfg.get("hardware", {}).get("control_hz", 50)) if (args.hardware or args.simbus) else 50.0
     loop = threading.Thread(target=robot.run_loop, args=(stop, hz), daemon=True)
     loop.start()
     try:
-        srv = serve(robot, host, port, pad)
+        srv = serve(robot, host, port, pad, imu, camera)
     except OSError as e:
         stop.set()
         if pad:
@@ -166,6 +175,10 @@ def main(argv=None):
         stop.set()
         if pad:
             pad.stop()
+        if imu:
+            imu.stop()
+        if camera:
+            camera.stop()
         loop.join(timeout=2)
         robot.stop()
         srv.server_close()

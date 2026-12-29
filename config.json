@@ -289,6 +289,20 @@
     "max_joint_speed_dps": 250.0,
     "control_hz": 50
   },
+  "imu": {
+    "_comment": "BNO085 in UART-RVC mode. port auto = the Pi 4's uart3 (GPIO5, pin 29). Direction and level are set on the page.",
+    "enabled": true,
+    "port": "auto"
+  },
+  "camera": {
+    "_comment": "Pi camera through rpicam-vid, running only while someone watches. lens_position = 1 / focus distance in metres, or \"auto\".",
+    "enabled": true,
+    "width": 960,
+    "height": 540,
+    "fps": 15,
+    "quality": 50,
+    "lens_position": 1.0
+  },
   "beep": {
     "enabled": true,
     "device": "plughw:CARD=Headphones,DEV=0",

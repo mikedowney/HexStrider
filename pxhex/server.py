@@ -1,6 +1,7 @@
 """Web server: standard library only. Serves the UI, streams robot state (Server-Sent Events) and takes commands (POST)."""
 import json
 import os
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,11 +11,15 @@ from .robot import CommandError
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 MAX_BODY = 4096
 
-def make_handler(robot, pad=None):
+def make_handler(robot, pad=None, imu=None, camera=None):
     def snap():
         d = robot.snapshot()
         if pad is not None:
             d["pad"] = pad.status()
+        if imu is not None:
+            d["imu"] = imu.status()
+        if camera is not None:
+            d["cam"] = camera.status()
         return d
 
     class Handler(BaseHTTPRequestHandler):
@@ -61,10 +66,44 @@ def make_handler(robot, pad=None):
                     self._send(200, robot.supply_history())
                 elif path == "/api/events":
                     self._events()
+                elif path == "/camera.mjpg":
+                    self._video()
                 else:
                     self._send(404, {"ok": False, "error": "not found"})
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
+
+        def _video(self):
+            """Motion JPEG: always the newest frame, so a slow link drops frames instead of falling behind."""
+            self.close_connection = True
+            if camera is None:
+                return self._send(404, {"ok": False, "error": "no camera"})
+            try:
+                camera.join()
+            except CommandError as e:
+                return self._send(503, {"ok": False, "error": str(e)})
+            try:
+                self.connection.settimeout(10.0)                 # a viewer that vanished must not hold the camera on
+                self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 65536)
+                self.send_response(200)
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                seen, t0 = 0, time.monotonic()
+                while not self.server.stopping.is_set():
+                    got = camera.next_frame(seen)
+                    if got is None:
+                        if time.monotonic() - t0 > 15.0:
+                            break                                # nothing for a long time: let the page reconnect
+                        continue
+                    seen, jpg = got
+                    t0 = time.monotonic()
+                    self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpg) + jpg + b"\r\n")
+            except OSError:
+                pass
+            finally:
+                camera.leave()
 
         def _events(self):
             self.send_response(200)
@@ -103,6 +142,14 @@ def make_handler(robot, pad=None):
                     if pad is None:
                         raise CommandError("gamepad support is off")
                     result = pad.command(msg)
+                elif str(msg.get("type", "")).startswith("imu_"):
+                    if imu is None:
+                        raise CommandError("the IMU is off")
+                    result = imu.command(msg)
+                elif str(msg.get("type", "")).startswith("cam_"):
+                    if camera is None:
+                        raise CommandError("the camera is off")
+                    result = camera.command(msg)
                 else:
                     result = robot.command(msg)
                 self._send(200, {"ok": True, "message": result})
@@ -123,8 +170,8 @@ class Server(ThreadingHTTPServer):
             return                                  # a browser went away mid-response: not worth a traceback
         ThreadingHTTPServer.handle_error(self, request, client_address)
 
-def serve(robot, host, port, pad=None):
+def serve(robot, host, port, pad=None, imu=None, camera=None):
     """Create (but do not start) the HTTP server."""
-    srv = Server((host, port), make_handler(robot, pad))
+    srv = Server((host, port), make_handler(robot, pad, imu, camera))
     srv.stopping = threading.Event()
     return srv

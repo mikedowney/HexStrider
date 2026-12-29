@@ -194,3 +194,10 @@ The visible name is now **HexStrider**: browser tab title, page header, document
 - Shutting down in the middle of sitting or curling now waits for the move to finish before cutting torque.
 
 Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI latency timer, because one line matched the wrong device level. Corrected, and gamepads are now readable without extra groups. HexStrider now runs on Raspberry Pi OS Lite (Trixie).
+
+## 0.6.0 - camera and IMU
+
+- **Camera**: live picture beside or above the 3D view on a big screen, in its own **Camera** tab on a phone. `flip` turns it upside down, `stop` hides it. 960 x 540 at 15 frames a second from `rpicam-vid`; the camera runs only while someone is watching. Settings under `camera` in `config.json`.
+- **IMU tab** (key 7): artificial horizon, roll, pitch, relative heading. `Set level` stores the present position as zero, a menu tells it which way the board faces, and a tick box tilts the 3D robot as measured. Display only: nothing here moves the robot.
+- Phone tabs are now Camera, Body, Top, Legs, Pad, Status, Log, IMU, 3D, Power.
+- `deploy/hexstrider-wifi.sh`: the robot starts its own Wi-Fi network when the home one is out of range, and goes back when it returns.

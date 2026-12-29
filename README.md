@@ -19,6 +19,8 @@ Internally the code, folder, systemd unit and settings directory are still calle
 
 - **Web interface** on port 8080: touch joysticks, keyboard control, a live 3D model of the robot, a supply voltage and current graph with a battery estimate, a table of all 18 servos (position, error, current, temperature), an event log and a walk recorder. It fits one screen and has a phone layout.
 - **Gamepad**: a Bluetooth PS4 pad paired with the Pi, read directly from `/dev/input/js0`. Buttons can be re-mapped from the page.
+- **Live camera** (Raspberry Pi camera, tested with Camera Module 3 Wide) next to the 3D view, or in its own tab on a phone. It runs only while someone is watching.
+- **IMU tab** (BNO085): artificial horizon, roll, pitch and relative heading, and an option to tilt the 3D robot with it. Display only for now.
 - **Three gaits**: tripod, ripple and wave, with adjustable speed, body height, roll, pitch and yaw.
 - **Three rest and ready poses**: Stand, Sit (belly on the floor) and Curl (legs tucked in tight, for a robot on its stand or being carried).
 - **Stand-up and sit-down** sequences that start from the measured joint positions, then re-plant the feet and balance the load across the six femur servos using their current readings.
@@ -50,7 +52,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
 - **Stand-up and balancing.** The rise is staged (lift, centre, lower, push), starting from the measured pose. After standing, each foot height is trimmed from the femur currents until the six legs carry equal load. The balancing step is skipped when the robot is on blocks (it detects an unloaded femur) and aborts if a femur current gets too high.
 - **Servo driver.** Dynamixel protocol 2.0 written from scratch (instruction packets, CRC-16, byte stuffing, sync read and write). Rules the driver follows: it only reads when connecting and refuses to start if any servo's model, operating mode, drive mode or homing offset is not what the angle conversion assumes; present position is copied to goal before torque is enabled; it never writes EEPROM; a silent servo or a hardware error faults the robot with torque off; stopping the program sits the robot down first.
 - **Web server.** `http.server` with server-sent events (about 20 snapshots a second) and a small JSON command API. Drive commands expire after 0.5 s, so if the browser, the Wi-Fi or the phone dies, the robot stops.
-- **Testing without a robot.** A simulated driver runs the whole robot as a dry run. `--simbus` goes further and runs the complete servo-bus code path (packets, CRC, torque rules) against emulated servos. The test suite has 147 tests, including a long random-command fuzz run that checks every safety invariant.
+- **Testing without a robot.** A simulated driver runs the whole robot as a dry run. `--simbus` goes further and runs the complete servo-bus code path (packets, CRC, torque rules) against emulated servos. The test suite has 161 tests, including a long random-command fuzz run that checks every safety invariant.
 
 The documentation page covers all of this in depth, with equations and a worked inverse-kinematics example.
 
@@ -63,6 +65,8 @@ The documentation page covers all of this in depth, with equations and a worked 
 | Servo adapter | ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014) |
 | Computer | Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie), Python 3.13 |
 | Power | 3S LiPo (2200 mAh in the config) for the servos; a separate supply for the Pi |
+| Camera | Raspberry Pi Camera Module (optional), through `rpicam-vid` |
+| IMU | Adafruit BNO085 breakout, 4754 (optional), in UART-RVC mode |
 | Controller | PS4 pad over Bluetooth (optional), or any browser |
 
 Tested on a Raspberry Pi 4 with Raspberry Pi OS Lite (Trixie), and before that with Ubuntu 20.04. Any Linux computer with a USB port should work in principle. The controller needs only Python 3.7 or newer and no packages.
@@ -164,6 +168,16 @@ The last line lets the **Shut down** button sit the robot down and power the Pi 
 
 Pair a PS4 pad with `bluetoothctl` (`scan on`, `pair`, `trust`, `connect`). It appears as `/dev/input/js0`. The defaults: left stick walks and sidesteps, right stick X turns, right stick Y pitches the body, **Share** = Stand, **Options** = enable motion, **Square** = Sit, button 2 = E-STOP. Curl has no button until you assign one. Pads differ, so use the "Set up the pad" buttons on the page. The mapping is saved in `~/.pxhex/gamepad_map.json`.
 
+### Camera and IMU (optional)
+
+**Camera:** plug it into the CAMERA connector with the power off. On Raspberry Pi OS, `rpicam-hello --list-cameras` should show it. The page finds it by itself.
+
+**IMU:** bridge the **PS0** jumper on the back of the breakout (leave PS1 open), then connect VIN to pin 17 (3.3 V), GND to pin 30 and SDA to pin 29 (GPIO5). Add `dtoverlay=uart3` under `[all]` in `/boot/firmware/config.txt` and reboot. Do not use the usual serial pins 8 and 10: the sensor sends all the time and can interrupt the boot. Mount it flat, choose its direction in the IMU tab and press **Set level** with the robot level.
+
+### Its own Wi-Fi away from home (optional)
+
+`sudo bash deploy/hexstrider-wifi.sh install` makes the Pi start its own network when the home Wi-Fi is out of range, and go back later. It needs NetworkManager (standard on Raspberry Pi OS). `sudo hexstrider-wifi test` tries it for five minutes; `undo` removes it.
+
 ### If your robot is different
 
 The software assumes six legs of three joints each (a yaw coxa, then a femur and tibia that bend in one plane) and Dynamixel XL430 servos (model 1060, protocol 2.0). A different hexapod with the same layout needs only `config.json`. A different servo needs changes in `pxhex/hwdriver.py` (the control-table addresses and the angle conversion). A different leg design needs changes in `pxhex/kinematics.py`. The simulator lets you develop and test all of that without hardware.
@@ -186,7 +200,7 @@ The software assumes six legs of three joints each (a yaw coxa, then a femur and
 run.py                  entry point (dry run, --simbus, --hardware)
 hwtest.py               bench tool for the servo bus (status, bench, leg, joint-stop recording)
 config.json             geometry, servo IDs, limits, gait and safety settings (mm and degrees)
-deploy/                 udev rule and systemd unit template
+deploy/                 udev rule, systemd unit template, fallback Wi-Fi tool
 pxhex/kinematics.py     leg and body kinematics
 pxhex/gait.py           tripod, ripple and wave gaits
 pxhex/robot.py          state machine, safety layer, control loop, stand-up and balancing
@@ -196,10 +210,12 @@ pxhex/simbus.py         emulated servos for tests
 pxhex/drivers.py        driver interface and the simulated robot
 pxhex/server.py         web server, JSON API, server-sent events
 pxhex/gamepad.py        Linux joystick reader
+pxhex/camera.py         live video from rpicam-vid (motion JPEG)
+pxhex/imu.py            BNO085 reader, level and direction
 pxhex/battery.py        supply voltage, current and charge estimate
 pxhex/beep.py           ready and shutdown beeps (optional)
 pxhex/web/              index.html (the interface) and docs.html (the documentation)
-tests/                  147 tests
+tests/                  161 tests
 CHANGELOG.md            version history
 ```
 
@@ -209,8 +225,8 @@ CHANGELOG.md            version history
 - A pause between step cycles was seen once while walking. The cause has not been found.
 - The PS4 pad over Bluetooth sometimes drops.
 - Above a speed setting of roughly 1.3 to 2 the joint-speed limiter engages and real speed does not rise in proportion. The servo's Position P gain has not been tuned.
-- No camera or IMU support yet.
-- No web authentication.
+- The IMU is display only: no tip protection, leveling or heading hold yet.
+- No web authentication: anyone on the same network can drive the robot and see the camera.
 
 The full list is section 16 of the documentation page.
 

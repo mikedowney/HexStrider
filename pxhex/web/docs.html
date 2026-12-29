@@ -511,8 +511,9 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <li><b>Top bar:</b> Shut down, the version, the mode badge (HARDWARE is green, a dry run is amber), the state, and the controls <b>Stand, Sit, Curl, Clear fault, E-STOP</b>, always visible. The red bar at the bottom of a phone screen is a second E-STOP.</li>
 <li><b>MOTION LOCKED bar</b> (real robot): nothing can stand until <b>YES - enable motion</b> is pressed (or Options on the pad).</li>
 <li><b>Left side:</b> the 3D view (drag to rotate, wheel to zoom) and the supply voltage/current graph with battery estimate. The page fits one screen with no scrolling.</li>
-<li><b>Right side:</b> the two touch joysticks (move; turn/pitch) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-6: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims), <b>2 Top</b> (top view), <b>3 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>4 Pad</b> (gamepad status and set-up buttons), <b>5 Status</b> (telemetry), <b>6 Log</b> (the event log, newest first, with a Copy button). The last tab used is remembered.</li>
-<li><b>Phone:</b> on a touch screen under about 520 px the page switches layout. Portrait: joysticks on top, a Stand/Sit/Curl row in the header, the tabs below (with extra <b>7 3D</b> and <b>8 Power</b> tabs for the 3D view and supply graph), and a full-width E-STOP bar at the bottom. Landscape: joysticks at the edges, E-STOP in the top bar. The 3D view rotates with one finger and pinch-zooms with two.</li>
+<li><b>Camera:</b> beside or above the 3D view, whichever gives the larger picture. <b>flip</b> turns it upside down (remembered), <b>stop</b> hides it. <code>pxhex/camera.py</code> runs <code>rpicam-vid</code> at low priority and passes its JPEG frames on, newest first, so a slow link skips frames instead of lagging. The camera runs only while someone is watching.</li>
+<li><b>Right side:</b> the two touch joysticks (move; turn/pitch) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-7: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims), <b>2 Top</b> (top view), <b>3 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>4 Pad</b> (gamepad status and set-up buttons), <b>5 Status</b> (telemetry), <b>6 Log</b> (the event log, newest first, with a Copy button), <b>7 IMU</b> (artificial horizon, roll, pitch, heading, Set level, Zero heading, which way the board faces, and an option to tilt the 3D robot). The last tab used is remembered.</li>
+<li><b>Phone:</b> on a touch screen under about 520 px the page switches layout. Portrait: joysticks on top, a Stand/Sit/Curl row in the header, the tabs below (with extra <b>Camera</b>, <b>3D</b> and <b>Power</b> tabs), and a full-width E-STOP bar at the bottom. Landscape: joysticks at the edges, E-STOP in the top bar. The 3D view rotates with one finger and pinch-zooms with two.</li>
 <li><b>Recorder:</b> record up to 2 min at 50 Hz and save <code>walk_record.csv</code> (to the NAS <code>results</code> folder if mounted): time, dt, state, stride, phase, volts, amps, commanded/measured angle and current of every joint.</li>
 </ul>
 <h3>11.2 Keyboard</h3>
@@ -551,6 +552,9 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <tr><th>Command (<code>"type"</code>)</th><th>Fields</th><th>Notes</th></tr>
 <tr><td>move</td><td>x, y, w in [-1, 1]</td><td>forward, left, counter-clockwise; must be re-sent more often than every 0.5 s</td></tr>
 <tr><td>stand, sit, curl, estop, clear</td><td></td><td>as the buttons</td></tr>
+<tr><td>imu_level, imu_zero, imu_unlevel</td><td></td><td>store the present position as level; heading = 0; forget the level</td></tr>
+<tr><td>imu_facing</td><td>value: 0, 90, 180, 270</td><td>robot direction of the board's X arrow: front, left, back, right</td></tr>
+<tr><td>cam_flip</td><td></td><td>turn the picture upside down</td></tr>
 <tr><td>arm, disarm</td><td></td><td>YES lock; disarm needs the robot sitting</td></tr>
 <tr><td>gait</td><td>name: tripod, ripple, wave</td><td></td></tr>
 <tr><td>speed</td><td>value 0.2 - 5</td><td></td></tr>
@@ -610,6 +614,8 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><th>Section</th><th>Keys</th></tr>
 <tr><td>geometry</td><td><code>coxa_mm</code>, <code>femur_vec_mm</code>, <code>tibia_vec_mm</code>, <code>bottom_clearance_mm</code></td></tr>
 <tr><td>leg_order, legs</td><td>leg names; per leg <code>hip_mm</code> [x, y], <code>yaw_deg</code>, <code>servo_ids</code></td></tr>
+<tr><td>imu</td><td><code>enabled</code>, <code>port</code> ("auto" = the Pi 4's uart3, or a device path). Direction and level live in <code>~/.pxhex/imu.json</code>.</td></tr>
+<tr><td>camera</td><td><code>enabled</code>, <code>width</code> 960, <code>height</code> 540, <code>fps</code> 15, <code>quality</code> 50, <code>lens_position</code> 1.0 (1 / focus distance in m, or "auto")</td></tr>
 <tr><td>joint_limits_deg</td><td>global coxa / femur / tibia [min, max]</td></tr>
 <tr><td>joint_limits_by_leg_deg</td><td>per-leg overrides (never wider than global); see section 6</td></tr>
 <tr><td>pose</td><td><code>sleep_deg</code> [0, -86, 86], <code>curl_deg</code> [0, -85, 108], <code>curl_abort_ma</code> 900, <code>curl_abort_err_deg</code> 10, <code>home_height_mm</code> 95, <code>home_radius_mm</code> 162.9075, <code>height_range_mm</code> [50, 110]</td></tr>
@@ -662,7 +668,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <li><b>PS4 Bluetooth drops.</b> A diagnostic script (<code>bt_diag2.sh</code>) has not been run yet.</li>
 <li><b>Joint speed at high speed settings.</b> Above about 1.3 to 2 the 250 deg/s limiter engages; real speed does not rise in proportion. The servo's Position P gain has not been tuned.</li>
 <li><b>Tibia maximum</b> per leg is a fixed value; making it depend on the femur angle would allow a little more reach.</li>
-<li><b>Camera and IMU</b> (BNO085 in UART-RVC mode on GPIO5; Camera Module 3 Wide NoIR) are connected and tested, but the software does not use them yet.</li>
+<li><b>Camera and IMU</b> (BNO085 in UART-RVC mode on GPIO5; Camera Module 3 Wide NoIR) are shown on the page. The robot does not react to the IMU yet: tip protection, body leveling and heading hold are the next steps.</li>
 <li><b>No web authentication</b> (see section 14).</li>
 </ul>
 
@@ -692,6 +698,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>0.5.17</td><td>The 3D view's ground grid slides and turns with the measured ground speed and turn rate.</td></tr>
 <tr><td>0.5.18</td><td>The project is now called HexStrider: new page title and header, docs and README. Internal names (<code>pxhex</code> folder, service, <code>~/.pxhex</code>) are unchanged.</td></tr>
 <tr><td>0.5.19</td><td>New <b>Curl</b> pose and button for a robot that is off the floor. Fixed: standing up with the legs folded past the walking limits no longer snaps the tibias to the limit; they unfold slowly first.</td></tr>
+<tr><td>0.6.0</td><td>Live camera next to the 3D view (own tab on a phone). IMU tab with horizon, roll, pitch and relative heading, display only. Fallback Wi-Fi tool in <code>deploy</code>.</td></tr>
 </table>
 <p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>
 
