@@ -4,6 +4,8 @@ States:   SLEEP     legs folded (or unknown after power-up / e-stop); nothing mo
           RISING    moving from the measured pose to the standing pose
           STANDING  holding the stance; also walking whenever the gait engine is active
           SITTING   moving back to the folded pose
+          CURLING   folding the legs in tighter than sitting (only for a robot that is off the floor)
+          CURLED    legs curled, torque holds them; Sit or Stand unfold them again
           FAULT     e-stop or driver error: torque off, nothing moves until 'clear'
 Every motion starts from the MEASURED joint positions and is rate-limited, so nothing can snap to a pose.
 """
@@ -17,7 +19,7 @@ from .kinematics import Geometry, BodyPose, IKError
 from .battery import BatteryEstimator
 from .gait import GaitEngine, GAITS
 
-STATES = ("SLEEP", "RISING", "STANDING", "SITTING", "FAULT")
+STATES = ("SLEEP", "RISING", "STANDING", "SITTING", "CURLING", "CURLED", "FAULT")
 
 def _finite(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
@@ -100,6 +102,9 @@ class Robot(object):
         self.state = "SLEEP"
         self.fault = None
         self.torque_on = False
+        self.curl_ma = float(cfg["pose"].get("curl_abort_ma", 900.0))              # curling: a joint pushing this hard ...
+        self.curl_err = math.radians(float(cfg["pose"].get("curl_abort_err_deg", 10.0)))   # ... or lagging this far has met something
+        self.curl_bad_s = 0.0
         sleep = tuple(self.geo.sleep)
         self.q_cmd = dict((n, sleep) for n in self.geo.leg_order)
         self.q_meas = dict(self.q_cmd)
@@ -181,7 +186,7 @@ class Robot(object):
                     raise CommandError("shutdown needs confirmation")
                 self.cmd = (0.0, 0.0, 0.0)
                 self.shutdown_cb()                                   # may raise CommandError (e.g. the sudo rule is missing)
-                self._note("SHUTDOWN: sitting down, cutting servo power, exiting, powering off the computer")
+                self._note("SHUTDOWN: " + ("legs stay curled" if self.state == "CURLED" else "sitting down") + ", cutting servo power, exiting, powering off the computer")
                 return "shutting down"
             if kind == "move":
                 return self.cmd_move(msg.get("x"), msg.get("y"), msg.get("w"))
@@ -189,6 +194,8 @@ class Robot(object):
                 return self.cmd_stand()
             if kind == "sit":
                 return self.cmd_sit()
+            if kind == "curl":
+                return self.cmd_curl()
             if kind == "estop":
                 return self.estop("E-STOP pressed")
             if kind == "clear":
@@ -278,7 +285,7 @@ class Robot(object):
                 self.armed = True
                 self._note("motion ENABLED from the web page")
             return "motion enabled"
-        if self.state not in ("SLEEP", "FAULT"):
+        if self.state not in ("SLEEP", "CURLED", "FAULT"):
             raise CommandError("sit down before locking motion")
         if self.require_arm and self.armed:
             self.armed = False
@@ -293,26 +300,79 @@ class Robot(object):
         if self.state in ("RISING", "STANDING"):
             self.sit_pending = False
             return "already standing"
-        if self.state == "SITTING":
-            raise CommandError("busy sitting down")
+        if self.state in ("SITTING", "CURLING"):
+            raise CommandError("busy " + ("sitting down" if self.state == "SITTING" else "curling"))
         self.pose = BodyPose(z=_clamp(self.pose_target.z, *self.geo.height_range))
         self.pose_target = self.pose.copy()
         target = self._home_joints(self.pose)          # raises CommandError if unreachable
+        self._power_up()
+        self.plant_off = {}; self.plant_rem = {}
+        self._relax([])
+        if any(self.q_cmd[n][2] > self.geo.limits_for(n)[2][1] + math.radians(2.0) for n in self.geo.leg_order):
+            self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "UNCURL")
+            self._note("standing up: unfolding the curled legs first")
+            return "standing up"
+        return self._begin_rise(target)
+
+    def _power_up(self):
+        """Torque on (the servos hold where they are) and start planning from the measured pose."""
         try:
             self.driver.enable_torque()
-        except Exception as e:                         # driver refused: stay put
-            self.estop("driver error: %s" % e)
-            raise CommandError("driver error: %s" % e)
-        self.torque_on = True
-        try:
+            self.torque_on = True
             m = self.driver.read_joints()
-        except Exception as e:
+        except Exception as e:                         # driver refused: stay put
             self.estop("driver error: %s" % e)
             raise CommandError("driver error: %s" % e)
         if m:
             self.q_meas = dict(m)
             self.q_cmd = dict(m)
-        self.plant_off = {}; self.plant_rem = {}
+
+    def _relax(self, targets):
+        """Let the driver accept angles outside the walking limits, but only as far as the legs already are or the given poses need.
+        Without this a leg that starts outside its limits would be snapped to the limit by the driver's clamp."""
+        out = {}
+        for n in self.geo.leg_order:
+            pts = [self.q_cmd[n]] + list(targets)
+            out[n] = tuple((min([lo] + [p[j] for p in pts]), max([hi] + [p[j] for p in pts]))
+                           for j, (lo, hi) in enumerate(self.geo.limits_for(n)))
+        self.driver.relax = out
+
+    def cmd_curl(self):
+        """Fold the legs in tighter than sitting. The feet end up lower than the belly, so this is for a robot on a stand or in the hand."""
+        if not self.armed:
+            raise CommandError("motion is locked: confirm with YES in the web page first")
+        if self.state == "FAULT":
+            raise CommandError("clear the fault first")
+        if self.state in ("CURLING", "CURLED"):
+            return "already curled"
+        if self.state != "SLEEP":
+            raise CommandError("sit down first, then curl")
+        self._power_up()
+        self._relax([self.geo.sleep, self.geo.curl])
+        self.curl_bad_s = 0.0
+        folded = all(q[1] < math.radians(-70.0) and q[2] > math.radians(70.0) for q in self.q_cmd.values())
+        if folded:
+            self._begin(dict((n, tuple(self.geo.curl)) for n in self.geo.leg_order), "CURLED")
+        else:                                          # legs hanging or spread: go through the sitting pose
+            self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "CURL2")
+        self._note("curling the legs in")
+        return "curling"
+
+    def _curl_guard(self, dt):
+        """While curling: a joint that pushes hard or falls behind has met the floor, the stand or the body. Go back to sitting."""
+        sv = self.driver.servo_data() if hasattr(self.driver, "servo_data") else {}
+        bad = None
+        for n in self.geo.leg_order:
+            ma = sv.get(n, {}).get("cur_ma") or [None] * 3
+            for j, k in enumerate(("coxa", "femur", "tibia")):
+                if (ma[j] is not None and abs(ma[j]) > self.curl_ma) or abs(self.q_cmd[n][j] - self.q_meas[n][j]) > self.curl_err:
+                    bad = "%s %s" % (n.replace("_", " "), k)
+        self.curl_bad_s = self.curl_bad_s + dt if bad else 0.0
+        if self.curl_bad_s >= 0.15:
+            self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "SITTING")
+            self._note("curl stopped: %s met something (is the robot on the floor?); back to sitting" % bad)
+
+    def _begin_rise(self, target):
         plan = self._plan_rise() if self.rise_staged else None
         if plan:
             self.push_plan = plan
@@ -329,6 +389,12 @@ class Robot(object):
             raise CommandError("clear the fault first")
         if self.state in ("SLEEP", "SITTING"):
             return "already sitting"
+        if self.state in ("CURLING", "CURLED"):
+            if not self.armed:
+                raise CommandError("motion is locked: confirm with YES in the web page first")
+            self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "SITTING")
+            self._note("unfolding the legs to the sitting pose")
+            return "unfolding to sit"
         if self.state == "RISING":
             raise CommandError("busy standing up")
         self.cmd = (0.0, 0.0, 0.0)
@@ -495,7 +561,7 @@ class Robot(object):
                     dmax = max(dmax, abs(a - b))
             dur = max(self.rise_min, dmax / self.rise_speed)
         self.tr = {"t": 0.0, "dur": dur, "q0": dict(q0), "q1": dict(target), "next": next_state}
-        self.state = {"RISING": "RISING", "UP": "RISING", "CENTER": "RISING", "DOWN": "RISING", "SITTING": "SITTING"}.get(next_state, self.state)
+        self.state = {"RISING": "RISING", "UP": "RISING", "CENTER": "RISING", "DOWN": "RISING", "UNCURL": "RISING", "SITTING": "SITTING", "CURLED": "CURLING", "CURL2": "CURLING"}.get(next_state, self.state)
         self.gait.reset()
 
     # ------------------------------------------------------------------ control step
@@ -513,15 +579,15 @@ class Robot(object):
                 if m:
                     self.q_meas = dict(m)
                 self._sample_supply(dt)
-                if self.state in ("RISING", "SITTING"):
+                if self.state in ("RISING", "SITTING", "CURLING"):
                     self._step_transition(dt)
                 elif self.state == "STANDING":
                     self._step_standing(dt)
-                elif self.state == "SLEEP" and self.torque_on:
+                elif self.state in ("SLEEP", "CURLED") and self.torque_on:
                     self.driver.write_joints(self.q_cmd)       # keep holding the folded pose
                 if self.state != "STANDING":
                     self.autotrim = None
-                    if self.state in ("SLEEP", "SITTING", "FAULT"):
+                    if self.state in ("SLEEP", "SITTING", "CURLING", "CURLED", "FAULT"):
                         self.plant_off = {}; self.plant_rem = {}
                     if self.state != "WALKING":
                         self.trim_cur = dict((n, 0.0) for n in self.geo.leg_order)
@@ -566,7 +632,18 @@ class Robot(object):
                 q[n] = tuple(a + (b - a) * e for a, b in zip(tr["q0"][n], tr["q1"][n]))
         self.q_cmd = q
         self.driver.write_joints(q)
+        if self.state == "CURLING":
+            self._curl_guard(dt)
+            if self.state != "CURLING":
+                return
+        if s >= 1.0 and tr["next"] == "UNCURL":
+            self._begin_rise(self._home_joints(self.pose))
+            return
+        if s >= 1.0 and tr["next"] == "CURL2":
+            self._begin(dict((n, tuple(self.geo.curl)) for n in self.geo.leg_order), "CURLED")
+            return
         if s >= 1.0 and tr["next"] == "UP":
+            self.driver.relax = None                   # inside the walking limits again
             self._begin(self.push_plan["q_lift"], "CENTER", self.rise_center_s)
             return
         if s >= 1.0 and tr["next"] == "CENTER":
@@ -578,6 +655,11 @@ class Robot(object):
         if s >= 1.0:
             nxt = tr["next"]
             self.tr = None
+            if nxt == "CURLED":
+                self.state = "CURLED"
+                self._note("curled")
+                return
+            self.driver.relax = None
             if nxt == "RISING":
                 self.state = "STANDING"
                 self.gait.reset()

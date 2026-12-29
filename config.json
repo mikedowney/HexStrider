@@ -118,6 +118,13 @@
       -86,
       86
     ],
+    "curl_deg": [
+      0,
+      -85,
+      108
+    ],
+    "curl_abort_ma": 900.0,
+    "curl_abort_err_deg": 10.0,
     "home_height_mm": 95.0,
     "home_radius_mm": 162.907539,
     "height_range_mm": [

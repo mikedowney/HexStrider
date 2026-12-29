@@ -53,14 +53,14 @@ SUDOERS_SETUP = 'echo "$USER ALL=(root) NOPASSWD: /usr/sbin/shutdown" | sudo tee
 def graceful_sit(robot, timeout_s):
     """Sit the robot down before exiting so it does not collapse when torque is cut."""
     st = robot.snapshot()["state"]
-    if st not in ("STANDING", "WALKING", "RISING"):
+    if st not in ("STANDING", "WALKING", "RISING", "SITTING", "CURLING"):
         return
     print("sitting the robot down first (Ctrl+C again to cut power to the legs immediately)...")
     try:
         end = time.monotonic() + timeout_s
         while time.monotonic() < end:
             st = robot.snapshot()["state"]
-            if st in ("SLEEP", "FAULT"):
+            if st in ("SLEEP", "CURLED", "FAULT"):
                 return
             if st == "STANDING" or st == "WALKING":
                 try:

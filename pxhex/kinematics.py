@@ -74,6 +74,11 @@ class Geometry(object):
             self.yaw[name] = math.radians(float(leg["yaw_deg"]))
             self.servo_ids[name] = list(leg["servo_ids"])
         self.sleep = tuple(math.radians(v) for v in cfg["pose"]["sleep_deg"])
+        # Curled pose (off the floor only): the tibias fold past their walking limit, so it is checked against the global limits.
+        self.curl = tuple(math.radians(v) for v in cfg["pose"].get("curl_deg", cfg["pose"]["sleep_deg"]))
+        for a, (lo, hi) in zip(self.curl, self.limits):
+            if not lo <= a <= hi:
+                raise ValueError("pose.curl_deg is outside joint_limits_deg")
         r = cfg["pose"].get("home_radius_mm")
         # Like the old software: the home foot sits at the same radius from the hip as the sleep-pose foot.
         self.home_radius = float(r) if r else self.fk_leg(self.sleep)["foot"][0]

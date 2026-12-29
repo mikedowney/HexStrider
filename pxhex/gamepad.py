@@ -42,10 +42,11 @@ DEFAULT_MAP = {
     "arm":     {"button": 9},                # PS4 pad: Options = the web page's "YES - enable motion"
     "sit":     {"button": 3},                # PS4 pad: square
     "estop":   {"button": 2},
+    "curl":    None,                         # no button by default; map one in the Pad tab if you want it
 }
 AXIS_TARGETS = ("forward", "left", "turn", "pitch")
 PITCH_MAX_DEG = 10.0
-BUTTON_TARGETS = ("stand", "arm", "sit", "estop")
+BUTTON_TARGETS = ("stand", "arm", "sit", "curl", "estop")
 PROMPTS = {
     "forward": "Push the stick you want for WALKING FORWARD all the way forward and hold it",
     "left": "Push the stick you want for SIDESTEP all the way to the LEFT and hold it",
@@ -54,6 +55,7 @@ PROMPTS = {
     "stand": "Press the button you want for STAND",
     "arm": "Press the button you want for YES - ENABLE MOTION",
     "sit": "Press the button you want for SIT",
+    "curl": "Press the button you want for CURL (robot off the floor)",
     "estop": "Press the button you want for E-STOP",
 }
 LEARN_SECONDS = 15.0

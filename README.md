@@ -20,6 +20,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
 - **Web interface** on port 8080: touch joysticks, keyboard control, a live 3D model of the robot, a supply voltage and current graph with a battery estimate, a table of all 18 servos (position, error, current, temperature), an event log and a walk recorder. It fits one screen and has a phone layout.
 - **Gamepad**: a Bluetooth PS4 pad paired with the Pi, read directly from `/dev/input/js0`. Buttons can be re-mapped from the page.
 - **Three gaits**: tripod, ripple and wave, with adjustable speed, body height, roll, pitch and yaw.
+- **Three rest and ready poses**: Stand, Sit (belly on the floor) and Curl (legs tucked in tight, for a robot on its stand or being carried).
 - **Stand-up and sit-down** sequences that start from the measured joint positions, then re-plant the feet and balance the load across the six femur servos using their current readings.
 - **A safety layer**: boots asleep, watchdog on every drive command, latching E-STOP, joint limits enforced three times, joint-speed limiter, servo hardware-error detection, and a clean sit-down on shutdown.
 - **A built-in documentation page** (`/docs`, also in `pxhex/web/docs.html`) with the mechanics, the kinematics derivation, the gait maths, the driver rules, the HTTP API and the configuration reference. It is served by the robot itself, so it works without internet.
@@ -31,7 +32,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
  PS4 pad (/dev/input/js0) ────────────────────┤
                                               ▼
                  server.py   web server and JSON API (stdlib http.server)
-                      │ commands (move, stand, sit, pose, e-stop, ...)
+                      │ commands (move, stand, sit, curl, pose, ...)
                       ▼
                  robot.py    state machine, safety layer, 50 Hz control loop
                       │ velocity command ──► gait.py     foot targets per leg
@@ -49,7 +50,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
 - **Stand-up and balancing.** The rise is staged (lift, centre, lower, push), starting from the measured pose. After standing, each foot height is trimmed from the femur currents until the six legs carry equal load. The balancing step is skipped when the robot is on blocks (it detects an unloaded femur) and aborts if a femur current gets too high.
 - **Servo driver.** Dynamixel protocol 2.0 written from scratch (instruction packets, CRC-16, byte stuffing, sync read and write). Rules the driver follows: it only reads when connecting and refuses to start if any servo's model, operating mode, drive mode or homing offset is not what the angle conversion assumes; present position is copied to goal before torque is enabled; it never writes EEPROM; a silent servo or a hardware error faults the robot with torque off; stopping the program sits the robot down first.
 - **Web server.** `http.server` with server-sent events (about 20 snapshots a second) and a small JSON command API. Drive commands expire after 0.5 s, so if the browser, the Wi-Fi or the phone dies, the robot stops.
-- **Testing without a robot.** A simulated driver runs the whole robot as a dry run. `--simbus` goes further and runs the complete servo-bus code path (packets, CRC, torque rules) against emulated servos. The test suite has 139 tests, including a long random-command fuzz run that checks every safety invariant.
+- **Testing without a robot.** A simulated driver runs the whole robot as a dry run. `--simbus` goes further and runs the complete servo-bus code path (packets, CRC, torque rules) against emulated servos. The test suite has 147 tests, including a long random-command fuzz run that checks every safety invariant.
 
 The documentation page covers all of this in depth, with equations and a worked inverse-kinematics example.
 
@@ -161,7 +162,7 @@ The last line lets the **Shut down** button sit the robot down and power the Pi 
 
 ### 9. Gamepad (optional)
 
-Pair a PS4 pad with `bluetoothctl` (`scan on`, `pair`, `trust`, `connect`). It appears as `/dev/input/js0`. The defaults: left stick walks and sidesteps, right stick X turns, right stick Y pitches the body, **Share** = Stand, **Options** = enable motion, **Square** = Sit, button 2 = E-STOP. Pads differ, so use the "Set up the pad" buttons on the page. The mapping is saved in `~/.pxhex/gamepad_map.json`.
+Pair a PS4 pad with `bluetoothctl` (`scan on`, `pair`, `trust`, `connect`). It appears as `/dev/input/js0`. The defaults: left stick walks and sidesteps, right stick X turns, right stick Y pitches the body, **Share** = Stand, **Options** = enable motion, **Square** = Sit, button 2 = E-STOP. Curl has no button until you assign one. Pads differ, so use the "Set up the pad" buttons on the page. The mapping is saved in `~/.pxhex/gamepad_map.json`.
 
 ### If your robot is different
 
@@ -173,7 +174,8 @@ The software assumes six legs of three joints each (a yaw coxa, then a femur and
 - Every motion starts from the measured joint positions and is rate-limited. Nothing snaps to a pose.
 - Drive commands expire after 0.5 s.
 - E-STOP cuts torque on all 18 servos and latches a fault until cleared.
-- Joint limits at least 3° inside every measured mechanical stop, enforced in the solver, in the stand-up and sit planning, and in the driver.
+- Joint limits at least 3° inside every measured mechanical stop, enforced in the solver, in the stand-up and sit planning, and in the driver. Curl folds the tibias further than the walking limits allow, still at least 3° inside the stops.
+- Curl stops and returns to sitting if a joint is blocked. Use it only with the robot off the floor: the curled feet are lower than the belly.
 - Joint speed is limited (250 deg/s on hardware).
 - Servo protection: hardware-error and silent-servo detection, a femur-current abort during balancing, and supply voltage, current and battery warnings.
 - **The web page has no password.** Anyone on the network can drive the robot. Keep it on a trusted network.
@@ -197,7 +199,7 @@ pxhex/gamepad.py        Linux joystick reader
 pxhex/battery.py        supply voltage, current and charge estimate
 pxhex/beep.py           ready and shutdown beeps (optional)
 pxhex/web/              index.html (the interface) and docs.html (the documentation)
-tests/                  139 tests
+tests/                  147 tests
 CHANGELOG.md            version history
 ```
 

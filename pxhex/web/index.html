@@ -19,7 +19,7 @@ header h1{font-size:16px;margin:0;font-weight:600}
 #sim.hw{background:var(--ok);color:#06281a}
 #state{font-weight:700;font-size:13px;padding:3px 10px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
 #state.STANDING,#state.WALKING{border-color:var(--ok);color:var(--ok)}
-#state.RISING,#state.SITTING{border-color:var(--warn);color:var(--warn)}
+#state.RISING,#state.SITTING,#state.CURLING{border-color:var(--warn);color:var(--warn)}
 #state.FAULT{border-color:var(--bad);color:#fff;background:var(--bad)}
 #ctl{display:flex;gap:8px;align-items:center;margin-left:auto}
 #ctl button{min-height:38px;padding:6px 14px}
@@ -212,7 +212,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
   <button id="shut" title="Sit down, cut servo power, exit the program and power the Pi off so the power can be pulled safely">Shut down</button>
   <h1>HexStrider</h1><span id="ver" style="color:var(--dim);font-size:12px"></span><span id="sim">DRY RUN</span><span id="state">...</span>
   <span id="fault" style="color:var(--bad)"></span><span id="warn"></span>
-  <div id="ctl"><button id="stand">Stand</button><button id="sit">Sit</button><button id="clear">Clear fault</button><button id="estop">E-STOP</button></div>
+  <div id="ctl"><button id="stand">Stand</button><button id="sit">Sit</button><button id="curl" title="Fold the legs in tight. Only with the robot off the floor (on a stand or in your hands)">Curl</button><button id="clear">Clear fault</button><button id="estop">E-STOP</button></div>
   <button id="fs" title="Full screen on/off (hides the browser bars)">&#9974;</button><a id="docl" href="/docs" target="_blank" rel="noopener" title="Documentation: mechanics, inverse kinematics, software, operation">Docs</a><span id="conn">connecting...</span>
 </header>
 <div id="lockbar"><div><b>MOTION LOCKED.</b> The real robot is connected but nothing can move. Before you enable it: legs clear of anything in the way, power on, and E-STOP within reach.</div><button id="arm">YES - enable motion</button></div>
@@ -260,7 +260,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
         <div id="gplearn" style="display:none">
           <div style="margin:6px 0 3px">Set up the pad (click one, then move that stick / press that button):</div>
           <button class="lb" data-t="forward">forward</button><button class="lb" data-t="left">sidestep</button><button class="lb" data-t="turn">turn</button><button class="lb" data-t="pitch">pitch</button>
-          <button class="lb" data-t="stand">stand</button><button class="lb" data-t="arm">enable motion</button><button class="lb" data-t="sit">sit</button><button class="lb" data-t="estop">E-STOP</button>
+          <button class="lb" data-t="stand">stand</button><button class="lb" data-t="arm">enable motion</button><button class="lb" data-t="sit">sit</button><button class="lb" data-t="curl">curl</button><button class="lb" data-t="estop">E-STOP</button>
           <button class="lb" data-t="reset">reset</button>
           <div id="gpprompt" style="color:var(--text);margin-top:4px"></div>
         </div>
@@ -391,6 +391,8 @@ $("legview").onclick=()=>{ legView=(legView+1)%LEGVIEWS.length; $("legview").tex
 // ---------------------------------------------------------------- buttons and sliders
 $("stand").onclick = () => post({type:"stand"});
 $("sit").onclick = () => post({type:"sit"});
+let curlOk=false;   // asked once per page load
+$("curl").onclick = () => { if(curlOk||confirm("Curl folds the feet lower than the belly.\n\nIs the robot off the floor (on its stand or in your hands), with fingers clear of the legs?")){ curlOk=true; post({type:"curl"}); } };
 $("estop").onclick = () => post({type:"estop"});
 $("estop2").onclick = () => post({type:"estop"});
 $("clear").onclick = () => post({type:"clear"});
@@ -571,7 +573,8 @@ function ui(){
   const standing=(st.state==="STANDING"||st.state==="WALKING");
   const locked=!!(info.needs_arm&&!st.armed);
   $("lockbar").style.display=locked?"flex":"none";
-  $("stand").disabled=!(st.state==="SLEEP")||locked; $("sit").disabled=!standing||st.sit_pending;
+  const curled=(st.state==="CURLED"||st.state==="CURLING");
+  $("stand").disabled=!(st.state==="SLEEP"||st.state==="CURLED")||locked; $("sit").disabled=!(standing||(curled&&!locked))||st.sit_pending; $("curl").disabled=!(st.state==="SLEEP")||locked;
   $("clear").style.display=st.state==="FAULT"?"inline-block":"none";
   $("gait").disabled=(st.state==="WALKING"); if(document.activeElement!==$("gait")) $("gait").value=st.gait;
   ["height","roll","pitch","yaw","level"].forEach(k=>$(k).disabled=!standing);

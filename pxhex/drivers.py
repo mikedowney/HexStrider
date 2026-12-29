@@ -17,6 +17,9 @@ import math
 class Driver(object):
     name = "base"
     is_simulation = False
+    relax = None          # {leg: ((lo, hi), (lo, hi), (lo, hi))}: wider limits the robot allows during curl moves only
+    def limits_for(self, leg):
+        return self.relax[leg] if self.relax else self.geo.limits_for(leg)
     def connect(self): pass
     def close(self): pass
     def enable_torque(self): raise NotImplementedError

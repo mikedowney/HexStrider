@@ -184,3 +184,11 @@ The robot walks in place on screen (its feet stay in the footprint frame), so th
 ## 0.5.18 - renamed HexStrider
 
 The visible name is now **HexStrider**: browser tab title, page header, documentation page and README. Internal names are unchanged on purpose (`pxhex` folder and package, `pxhex.service`, `~/.pxhex`, `/docs`), so updating is the usual install block and nothing else on the Pi needs touching.
+
+## 0.5.19 - Curl pose
+
+- **Curl** button next to Stand and Sit: coxa 0, femur -85, tibia 108 degrees (`pose.curl_deg`). It tucks the legs in for a robot on its stand, in the hand or in storage. The curled feet are about 62 mm below the hips and the belly only 33 mm, so do not use it on the floor; the page asks once before the first curl. Sitting is unchanged.
+- Curl works only from sitting. Sit or Stand unfold the legs again. Shut down leaves them curled. No gamepad button is assigned; choose one in the Pad tab.
+- If a joint draws more than 900 mA or lags more than 10 degrees for 0.15 s while curling, the legs go back to sitting and the log names the joint.
+- **Fixed:** pressing Stand with the legs folded past the walking limits (for example by hand) made the driver snap the tibias to their limit in one step, more than 20 degrees. They now unfold slowly before the normal stand-up.
+- Shutting down in the middle of sitting or curling now waits for the move to finish before cutting torque.

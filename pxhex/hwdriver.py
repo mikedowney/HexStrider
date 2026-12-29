@@ -241,8 +241,8 @@ class DynamixelDriver(Driver):
         items = {}
         for i in self.active_ids:
             n, j = self.joint_of[i]
-            lo, hi = self.geo.limits_for(n)[j]
-            a = max(lo, min(hi, q[n][j]))                      # last line of defence: never beyond the joint limits
+            lo, hi = self.limits_for(n)[j]
+            a = max(lo, min(hi, q[n][j]))                      # last line of defence: never beyond the joint limits (a little wider while curling)
             if not math.isfinite(a):
                 raise DriverError("non-finite joint command for %s" % n)
             items[i] = struct.pack("<i", max(0, min(4095, self.to_ticks(a))))
