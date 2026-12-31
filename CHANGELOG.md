@@ -223,3 +223,7 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - Stand with the legs raised by hand now brings them down gently before the normal stand-up.
 - **Camera Settings** tab (key 9): stop, flip and all picture settings moved off the picture. On a phone the picture stays visible next to them.
 - Both poses can be put on a gamepad button in the Pad tab.
+
+## 0.6.4 - horizon on the camera picture
+
+- The IMU's artificial horizon is drawn, half transparent, in the bottom right corner of the camera picture. Switch it off in the **Camera Settings** tab; the browser remembers it. The browser draws it, so the Pi has no extra work. It disappears when the IMU sends no data. The picture may lag a little behind the horizon.

@@ -52,6 +52,7 @@ html.nocam #camwrap,html.nocam #sbar{display:none}
 #camset label.s output{text-align:right}
 #camset select{grid-column:2/4;min-height:30px;padding:2px 6px}
 #camfps{position:absolute;left:10px;bottom:8px;font-size:11px;color:#cfd6df;text-shadow:0 0 3px #000;pointer-events:none}
+#hud{position:absolute;display:none;pointer-events:none}
 #horizon{display:block;width:min(100%,240px);height:auto;aspect-ratio:1;margin:0 auto 8px;touch-action:auto}
 #imunum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-bottom:8px}
 #imunum div{background:var(--panel2);border-radius:6px;padding:5px 2px;font-size:11px;color:var(--dim)}
@@ -261,7 +262,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
 <main>
   <div class="col">
     <div id="views"><div id="split">
-      <div class="card" id="camwrap"><img id="camimg" alt="Live camera picture"><div id="cammsg">camera</div><div id="camfps"></div></div>
+      <div class="card" id="camwrap"><img id="camimg" alt="Live camera picture"><div id="cammsg">camera</div><div id="camfps"></div><canvas id="hud"></canvas></div>
       <div id="sbar" title="Drag to make the camera or the 3D view bigger. Double-click for equal halves"><i></i></div>
       <div class="card" id="viewwrap"><canvas id="view"></canvas><div id="hint">drag to rotate &middot; wheel to zoom</div></div>
     </div></div>
@@ -330,6 +331,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
     <div class="card tp" id="tp9">
       <h2>Camera settings</h2>
       <div id="cambar"><button id="camonoff" title="Stop or start the video on this screen">stop</button><button id="camflip" title="Turn the picture upside down (for a camera mounted the other way up)">flip</button></div>
+      <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:8px"><input type="checkbox" id="hudon">artificial horizon on the picture</label>
       <div id="camset"></div>
     </div>
     <div class="card tp" id="tp7">
@@ -613,19 +615,30 @@ function imuUi(){
   if(m&&document.activeElement!==$("i_face")) $("i_face").value=m.facing;
   $("i_info").textContent=!m?"No IMU here (it is read only on the real robot).":!ok?"No data: "+m.error:"roll + = left side up, pitch + = nose down, heading + = turned left. "+m.hz+" readings/s, "+(m.leveled?"level is set":"level is not set yet")+". Display only: the robot does not react to it.";
 }
-function drawHorizon(){
-  const cv=$("horizon"); if(cv.offsetParent===null) return;
+// The horizon over the bottom right corner of the picture itself, not of the black area around it. Hidden without a picture or IMU data.
+let hudOn=true; try{ hudOn=localStorage.getItem("pxhexHud")!=="off"; }catch(e){}
+$("hudon").checked=hudOn;
+$("hudon").onchange=e=>{ hudOn=e.target.checked; try{ localStorage.setItem("pxhexHud",hudOn?"on":"off"); }catch(x){} dirty=true; };
+function drawHud(){
+  const cv=$("hud"), im=$("camimg"), W=im.clientWidth, H=im.clientHeight, on=hudOn&&im.style.display==="block"&&W>0&&im.naturalWidth>0&&!!(st.imu&&st.imu.ok);
+  cv.style.display=on?"block":"none"; if(!on) return;
+  const pw=Math.min(W,H*im.naturalWidth/im.naturalHeight), ph=pw*im.naturalHeight/im.naturalWidth, d=Math.round(clamp(ph*0.3,56,190)), m=Math.round(clamp(ph*0.025,4,14));
+  cv.style.width=cv.style.height=d+"px"; cv.style.right=Math.round((W-pw)/2+m)+"px"; cv.style.bottom=Math.round((H-ph)/2+m)+"px";
+  drawHorizon(cv,true);
+}
+function drawHorizon(cv,over){
+  if(cv.offsetParent===null) return;
   const dpr=fit(cv), W=cv.width, H=cv.height, c=cv.getContext("2d"), R=Math.min(W,H)/2-2*dpr, m=st.imu&&st.imu.ok?st.imu:null, k=R/40;   // 40 degrees from the centre to the rim
   c.clearRect(0,0,W,H); c.save(); c.translate(W/2,H/2); c.beginPath(); c.arc(0,0,R,0,6.2832); c.clip();
   if(!m){ c.fillStyle="#222934"; c.fillRect(-R,-R,2*R,2*R); c.restore(); return; }
   c.save(); c.rotate(-m.roll*Math.PI/180); c.translate(0,-clamp(m.pitch,-60,60)*k);           // nose down: the horizon climbs. left side up: it tips the other way
-  c.fillStyle="#2f6fb3"; c.fillRect(-3*R,-4*R,6*R,4*R); c.fillStyle="#6b4a2b"; c.fillRect(-3*R,0,6*R,4*R);
+  c.fillStyle=over?"#2f6fb380":"#2f6fb3"; c.fillRect(-3*R,-4*R,6*R,4*R); c.fillStyle=over?"#6b4a2b99":"#6b4a2b"; c.fillRect(-3*R,0,6*R,4*R);
   c.strokeStyle="#fff"; c.fillStyle="#fff"; c.lineWidth=2*dpr; c.beginPath(); c.moveTo(-3*R,0); c.lineTo(3*R,0); c.stroke();
   c.lineWidth=1*dpr; c.font=(9*dpr)+"px system-ui,sans-serif"; c.textBaseline="middle";
-  for(let a=-60;a<=60;a+=10){ if(!a) continue; const w=(a%20?0.14:0.26)*R; c.beginPath(); c.moveTo(-w,a*k); c.lineTo(w,a*k); c.stroke(); if(a%20===0) c.fillText(Math.abs(a),w+4*dpr,a*k); }
+  for(let a=-60;a<=60;a+=10){ if(!a) continue; const w=(a%20?0.14:0.26)*R; c.beginPath(); c.moveTo(-w,a*k); c.lineTo(w,a*k); c.stroke(); if(a%20===0&&R>45*dpr) c.fillText(Math.abs(a),w+4*dpr,a*k); }
   c.restore();
   c.strokeStyle="#ffcf5a"; c.lineWidth=3*dpr; c.beginPath(); c.moveTo(-0.5*R,0); c.lineTo(-0.15*R,0); c.lineTo(0,0.1*R); c.lineTo(0.15*R,0); c.lineTo(0.5*R,0); c.stroke();
-  c.restore(); c.strokeStyle="#2e3744"; c.lineWidth=2*dpr; c.beginPath(); c.arc(W/2,H/2,R,0,6.2832); c.stroke();
+  c.restore(); c.strokeStyle=over?"#ffffffb0":"#2e3744"; c.lineWidth=(over?1.5:2)*dpr; c.beginPath(); c.arc(W/2,H/2,R,0,6.2832); c.stroke();
 }
 
 // ---------------------------------------------------------------- input: joysticks, keyboard, gamepad
@@ -832,7 +845,7 @@ function draw(){
   requestAnimationFrame(draw);
   if(stepWorld()) dirty=true;
   if(!dirty||!st||!info) return; dirty=false;
-  drawView(); drawTop(); drawGraph(); graphHead(); drawHorizon();
+  drawView(); drawTop(); drawGraph(); graphHead(); drawHorizon($("horizon")); drawHud();
 }
 function drawView(){
   const dpr=fit(view), W=view.width, H=view.height, c=vctx; c.clearRect(0,0,W,H);
