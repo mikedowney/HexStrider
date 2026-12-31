@@ -12,6 +12,9 @@ R = math.radians
 HAND = {"left_back": (-0.4, -84.7, 116.7), "left_middle": (-4.0, -86.4, 118.2), "left_front": (-3.5, -86.0, 113.2),
         "right_front": (0.1, -88.3, 114.3), "right_middle": (1.6, -91.1, 111.9), "right_back": (9.8, -83.3, 113.1)}   # folded by hand, 2026-12-29
 
+STOPS = {"left_back": (-90.8, 128.4), "left_middle": (-92.2, 126.2), "left_front": (-90.9, 125.4),
+         "right_front": (-93.3, 126.2), "right_middle": (-93.5, 125.5), "right_back": (-93.2, 126.7)}   # femur and tibia folded against their stops together, 2026-12-31
+
 def pose(g, q): return dict((n, tuple(q)) for n in g.leg_order)
 
 def until(r, state, secs=15.0):
@@ -20,12 +23,12 @@ def until(r, state, secs=15.0):
     return r.state == state
 
 class CurlTest(unittest.TestCase):
-    def test_curl_pose_keeps_3_degrees_from_stops_and_from_the_hand_folded_pose(self):
+    def test_curl_pose_keeps_3_degrees_from_the_stops_of_single_joints_and_of_the_folded_leg(self):
         g = Geometry(CFG); c = [D(v) for v in g.curl]
         for leg, m in test_battery.StopMarginTest.MEASURED.items():
             for j in range(3):
                 self.assertGreaterEqual(c[j], m[2 * j] + 3.0); self.assertLessEqual(c[j], m[2 * j + 1] - 3.0)
-            self.assertLessEqual(c[2], HAND[leg][2] - 3.0)
+            self.assertGreaterEqual(c[1], STOPS[leg][0] + 3.0); self.assertLessEqual(c[2], STOPS[leg][1] - 3.0)
 
     def test_curl_from_sitting_then_sit_then_stand(self):
         r, d, g = new_robot(); r.command({"type": "curl"}); self.assertEqual(r.state, "CURLING")
@@ -37,6 +40,36 @@ class CurlTest(unittest.TestCase):
         r.command({"type": "stand"}); self.assertEqual(r.state, "RISING"); self.assertTrue(until(r, "STANDING"))
         run(r, 12.0); self.assertIsNone(d.relax)
         self.assertTrue(joints_close(r.q_meas, r._home_joints(BodyPose(z=g.home_height)), 1.0, g))
+
+    def test_sleeps_after_two_seconds_and_wakes_from_where_the_legs_are(self):
+        there = {"sit": "SLEEP", "stand": "STANDING", "sky": "SKY", "service": "SERVICE", "curl": "CURLED"}
+        for knocked in (False, True):
+            for c in there:
+                if c == "curl" and not knocked: continue
+                r, d, g = new_robot(); r.command({"type": "curl"}); self.assertTrue(until(r, "CURLED")); run(r, 1.8); self.assertTrue(d.torque)
+                self.assertEqual(r.command({"type": "curl"}), "already in the curl pose")
+                run(r, 0.4); self.assertFalse(d.torque); self.assertEqual(r.state, "CURLED"); s = r.snapshot(); self.assertTrue(s["asleep"]); self.assertFalse(s["curl_loose"])
+                w = d.writes; run(r, 5.0); self.assertEqual(d.writes, w)
+                if knocked:
+                    d.actual["left_front"] = (0.0, R(40), R(108)); run(r, 0.1); self.assertTrue(r.snapshot()["curl_loose"])
+                r.command({"type": c}); self.assertTrue(d.torque); self.assertTrue(joints_close(r.q_cmd, d.actual, 0.5, g)); prev = dict(r.q_cmd); n = 0
+                while r.state != there[c] and n < 1500:
+                    r.step(DT); n += 1
+                    for k in g.leg_order: self.assertLess(max(abs(x - y) for x, y in zip(prev[k], r.q_cmd[k])), R(2.0), c)
+                    prev = dict(r.q_cmd)
+                self.assertEqual(r.state, there[c]); self.assertFalse(r.snapshot()["asleep"])
+
+    def test_sleep_can_be_switched_off(self):
+        r, d, g = new_robot(); r.curl_sleep = 0.0; r.command({"type": "curl"}); self.assertTrue(until(r, "CURLED")); run(r, 10.0); self.assertTrue(d.torque)
+
+    def test_real_driver_sleeps_and_wakes(self):
+        from pxhex.robot import Robot
+        d, sim, fc = make_driver(); r = Robot(CFG, d); r.start(); r.command({"type": "curl"})
+        def go(secs=0, state=None):
+            n = 0
+            while (r.state != state if state else n * DT < secs) and n < 1500: fc.advance(DT); r.step(DT); n += 1; self.assertNotEqual(r.state, "FAULT", r.fault)
+        go(state="CURLED"); go(3.0); self.assertFalse(d.torque); self.assertTrue(all(s._get(64, 1) == 0 for s in sim.servos.values()))
+        r.command({"type": "stand"}); self.assertTrue(all(s._get(64, 1) == 1 for s in sim.servos.values())); go(state="STANDING"); self.assertEqual(r.state, "STANDING")
 
     def test_refused_when_standing_locked_or_faulted(self):
         r, d, g = new_robot(); stand_up(r)

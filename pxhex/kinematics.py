@@ -85,6 +85,12 @@ class Geometry(object):
             v = self.limit_violation(self.sky, name)
             if v:
                 raise ValueError("pose.sky_deg: %s %s" % (name, v[1]))
+        # Service pose: femur and tibia in one straight, level line (their built-in offsets taken out), foot at hip height.
+        self.service = (0.0, -self.fo, -self.to)
+        for name in self.leg_order:
+            v = self.limit_violation(self.service, name)
+            if v:
+                raise ValueError("service pose: %s %s" % (name, v[1]))
         r = cfg["pose"].get("home_radius_mm")
         # Like the old software: the home foot sits at the same radius from the hip as the sleep-pose foot.
         self.home_radius = float(r) if r else self.fk_leg(self.sleep)["foot"][0]

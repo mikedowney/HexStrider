@@ -44,10 +44,13 @@ DEFAULT_MAP = {
     "estop":   {"button": 2},
     "curl":    None,                         # no button by default; map one in the Pad tab if you want it
     "sky":     None,
+    "service": None,
+    "wave":    None,
+    "dance":   None,
 }
 AXIS_TARGETS = ("forward", "left", "turn", "pitch")
 PITCH_MAX_DEG = 10.0
-BUTTON_TARGETS = ("stand", "arm", "sit", "curl", "sky", "estop")
+BUTTON_TARGETS = ("stand", "arm", "sit", "curl", "sky", "service", "wave", "dance", "estop")
 PROMPTS = {
     "forward": "Push the stick you want for WALKING FORWARD all the way forward and hold it",
     "left": "Push the stick you want for SIDESTEP all the way to the LEFT and hold it",
@@ -56,8 +59,11 @@ PROMPTS = {
     "stand": "Press the button you want for STAND",
     "arm": "Press the button you want for YES - ENABLE MOTION",
     "sit": "Press the button you want for SIT",
-    "curl": "Press the button you want for CURL (robot off the floor)",
+    "curl": "Press the button you want for CURL AND SLEEP (robot off the floor)",
     "sky": "Press the button you want for SKY (all legs up)",
+    "service": "Press the button you want for SERVICE (legs straight out)",
+    "wave": "Press the button you want for WAVE",
+    "dance": "Press the button you want for DANCE",
     "estop": "Press the button you want for E-STOP",
 }
 LEARN_SECONDS = 15.0

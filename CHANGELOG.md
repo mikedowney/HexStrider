@@ -244,3 +244,20 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 
 - **On its stand, Curl and Sky work straight from standing and the page asks nothing.** The femur currents tell whether the feet carry the robot. On the floor nothing changes: sit first, and the page asks before the first pose. After sitting or posing on the stand the answer is kept until the IMU notices that the robot was moved.
 - The top view moved to the **Body** tab too, so the tabs are now numbered 1 to 8. On a phone it keeps its own tab.
+
+## 0.6.8 - wave, dance, service pose, low-voltage speed limit
+
+- **Wave** and **Dance** in the Poses tab, from standing. Wave leans the body away, lifts the right front leg and waves; Dance sways, circles and dips for 15 seconds with all feet planted. Pressing again, moving the stick or Sit ends them, always with the foot put down before the weight returns. Both are rehearsed in software first and made smaller, or refused, if a joint would come too close to its limit.
+- **Service** pose: legs straight out to the sides at hip height, to reach screws, horns and cables. On the way the feet never go lower than in the sitting pose, so it works on the floor too.
+- **Low voltage:** when the servo supply drops below 6.5 V the speed is limited to 1.0 (`safety.low_voltage_v`, `safety.low_voltage_speed`). The limit stays until you press **Lift limit** in the Body tab or reset the battery counter. It also ends a wave or dance.
+- The speed slider now follows the robot, so a second screen or a restarted page shows the real setting.
+
+## 0.6.9 - tighter curl
+
+- **Curl** folds further in: femur -87.5, tibia 121.5 degrees (was -85 and 108), 3 degrees or more from the stops measured with all six legs folded. The weight of each leg is now about 30 % closer to its femur joint, so a curled leg is less likely to sag when the power goes off. The feet are about 68 mm below the hips.
+
+## 0.6.10 - curl and sleep
+
+- Curl is now called **Curl and sleep**: two seconds after the legs are folded the servos switch off (`pose.curl_sleep_s`, 0 keeps them on). Holding the curl took about 1.8 A. Sit, Stand and the other poses wake it, starting from where the legs are. If a leg has been knocked out of the curl the Poses tab says so, and pressing the button again tucks it back in.
+- The feet are lifted more gently when they re-plant after standing up (`settle.up_s` 0.5, was 0.35). The old lift drew about 4.5 A for a moment and pulled a 3 A bench supply down to 9.3 V. Standing up takes about 0.6 seconds longer.
+- Checked on the robot on its stand (2026-12-31): Sky, Service, Stand from Service, Wave, Dance, Sit, Curl and sleep. Wave and Dance have not been checked on the floor yet, and the low-voltage limit only in the simulator.

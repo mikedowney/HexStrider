@@ -8,6 +8,8 @@ States:   SLEEP     legs folded (or unknown after power-up / e-stop); nothing mo
           CURLED    legs curled, torque holds them; Sit or Stand unfold them again
           RAISING   swinging the legs up into the air, belly on the floor
           SKY       all legs pointing up, torque holds them; Sit or Stand bring them down again
+          SPREADING stretching the legs out sideways
+          SERVICE   legs straight out at hip height, torque holds them
           FAULT     e-stop or driver error: torque off, nothing moves until 'clear'
 Every motion starts from the MEASURED joint positions and is rate-limited, so nothing can snap to a pose.
 """
@@ -21,8 +23,31 @@ from .kinematics import Geometry, BodyPose, IKError
 from .battery import BatteryEstimator
 from .gait import GaitEngine, GAITS
 
-STATES = ("SLEEP", "RISING", "STANDING", "SITTING", "CURLING", "CURLED", "RAISING", "SKY", "FAULT")
-FOLDS = {"curl": ("CURLING", "CURLED"), "sky": ("RAISING", "SKY")}      # pose name: (state while moving, state when there)
+STATES = ("SLEEP", "RISING", "STANDING", "SITTING", "CURLING", "CURLED", "RAISING", "SKY", "SPREADING", "SERVICE", "FAULT")
+FOLDS = {"curl": ("CURLING", "CURLED"), "sky": ("RAISING", "SKY"), "service": ("SPREADING", "SERVICE")}   # pose name: (state while moving, state when there)
+FOLDING = tuple(v[0] for v in FOLDS.values())
+FOLDED = tuple(v[1] for v in FOLDS.values())
+SHOWS = ("wave", "dance")                      # little shows from standing; they end standing
+WAVE_LEG = "right_front"
+WAVE_Q = tuple(math.radians(v) for v in (0.0, -70.0, -5.0))        # the waving leg, raised: foot about 120 mm above the hips
+WAVE_SHIFT = (-20.0, 12.0)                     # the body first moves away from the waving leg, mm
+DANCE_S = 14.4
+
+def _smooth(s):
+    s = max(0.0, min(1.0, s))
+    return s * s * (3.0 - 2.0 * s)
+
+def dance_offsets(t):
+    """Body offsets (x, y, z mm, roll, pitch, yaw deg) at time t of the dance: sway, circles, then dips with a twist. All feet stay planted."""
+    part = DANCE_S / 3.0
+    k = min(2, int(max(0.0, t) / part)); u = t - k * part
+    w = _smooth(min(u, part - u) / 0.8)
+    a = 2.0 * math.pi * 0.625 * u              # three beats per part
+    if k == 0:
+        return (0.0, 18.0 * w * math.sin(a), 0.0, 5.0 * w * math.sin(a), 0.0, 0.0)
+    if k == 1:
+        return (18.0 * w * math.cos(a), 18.0 * w * math.sin(a), 0.0, 0.0, 0.0, 6.0 * w * math.sin(a))
+    return (0.0, 0.0, -14.0 * w * (0.5 - 0.5 * math.cos(a)), 0.0, 4.0 * w * math.sin(a), 10.0 * w * math.sin(a / 2.0))
 
 def _finite(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
@@ -51,6 +76,12 @@ class Robot(object):
         self.v_low = float(s.get("voltage_warn_low_v", 0.0))
         self.v_high = float(s.get("voltage_warn_high_v", 99.0))
         self.i_warn = float(s.get("current_warn_a", 1e9))
+        self.lowv_at = float(s.get("low_voltage_v", 6.5))                 # supply below this: limit the walking speed ...
+        self.lowv_speed = float(s.get("low_voltage_speed", 1.0))         # ... to this, until the person lifts the limit
+        self.lowv = None               # lowest voltage seen since the limit came on, or None
+        self._lowv_n = 0
+        self.show = None               # wave or dance in progress (state STANDING)
+        self.pose_show = None
         self.battery = BatteryEstimator(cfg.get("battery"))
         self.rec = None
         self.settle = None
@@ -110,6 +141,9 @@ class Robot(object):
         self.torque_on = False
         self.fold = "curl"                                                        # the pose last asked for: curl or sky
         self.sky_time_s = max(1.0, float(cfg["pose"].get("sky_time_s", 4.0)))     # the tibias swing 125 degrees, so take it gently
+        self.curl_sleep = float(cfg["pose"].get("curl_sleep_s", 2.0))              # curled this long: torque off (0 = keep holding)
+        self._curl_t = 0.0
+        self.curl_loose = False        # asleep in the curl, and a leg has moved out of it
         self.curl_ma = float(cfg["pose"].get("curl_abort_ma", 900.0))              # curling: a joint pushing this hard ...
         self.curl_err = math.radians(float(cfg["pose"].get("curl_abort_err_deg", 10.0)))   # ... or lagging this far has met something
         self.curl_bad_s = 0.0
@@ -204,6 +238,10 @@ class Robot(object):
                 return self.cmd_sit()
             if kind in FOLDS:
                 return self.cmd_fold(kind)
+            if kind in SHOWS:
+                return self.cmd_show(kind)
+            if kind == "low_voltage_clear":
+                return self.cmd_low_voltage_clear()
             if kind == "estop":
                 return self.estop("E-STOP pressed")
             if kind == "clear":
@@ -215,7 +253,7 @@ class Robot(object):
             if kind == "disarm":
                 return self.cmd_arm(False)
             if kind == "battery_reset":
-                self.battery.reset(); self.save_battery(); self._note("battery counter reset (fresh battery)")
+                self.battery.reset(); self.save_battery(); self.lowv = None; self._note("battery counter reset (fresh battery)")
                 return "battery counter reset"
             if kind == "record":
                 return self.cmd_record(bool(msg.get("on")))
@@ -283,6 +321,8 @@ class Robot(object):
             self.cmd = (0.0, 0.0, 0.0)
             raise CommandError("not standing")
         self.sit_pending = False if (x or y or w) else self.sit_pending
+        if x or y or w:
+            self._show_stop()                          # the stick ends a wave or dance; walking starts when the feet are down
         self.cmd = (_clamp(float(x), -1, 1), _clamp(float(y), -1, 1), _clamp(float(w), -1, 1))
         self.cmd_time = self.t
         return "ok"
@@ -308,9 +348,9 @@ class Robot(object):
         if self.state in ("RISING", "STANDING"):
             self.sit_pending = False
             return "already standing"
-        if self.state in ("SITTING", "CURLING", "RAISING"):
-            raise CommandError("busy " + {"SITTING": "sitting down", "CURLING": "curling", "RAISING": "raising the legs"}[self.state])
-        from_sky = self.state == "SKY"
+        if self.state == "SITTING" or self.state in FOLDING:
+            raise CommandError("busy " + {"SITTING": "sitting down", "CURLING": "curling", "RAISING": "raising the legs", "SPREADING": "spreading the legs"}[self.state])
+        from_sky = self.state in ("SKY", "SERVICE")
         self.pose = BodyPose(z=_clamp(self.pose_target.z, *self.geo.height_range))
         self.pose_target = self.pose.copy()
         target = self._home_joints(self.pose)          # raises CommandError if unreachable
@@ -375,11 +415,11 @@ class Robot(object):
         """Are the feet carrying the robot? Only standing still tells: the femurs then push (about +270 mA on average on the floor)
         or just hold the legs up (about -40 mA on the stand). In the other poses the last answer "in the air" is kept only while the
         IMU says the robot has not been moved; without an IMU it is forgotten."""
-        if self.state in ("FAULT", "RISING") or not self.torque_on:
+        if self.state in ("FAULT", "RISING") or not (self.torque_on or self.state == "CURLED"):
             self.feet_loaded = None; self._gr_t = 0.0
             return
         if self.state == "STANDING":
-            if self.gait.moving or self.settle is not None or self.autotrim is not None:
+            if self.gait.moving or self.settle is not None or self.autotrim is not None or self.show is not None:
                 self._gr_t = 0.0                       # keep the last answer while walking
                 return
             f = self._femur_ma()
@@ -422,38 +462,40 @@ class Robot(object):
 
     def cmd_fold(self, name):
         """The show and storage poses, from sitting or from each other; also straight from standing when the feet are in the air.
-        curl: the legs fold in tighter than sitting. The feet end up lower than the belly, so this is for a robot on a stand or in the hand.
-        sky:  the legs unfold outward and then up, with the belly on the floor. The feet only ever rise, so it works anywhere with room."""
+        curl ("Curl and sleep"): the legs fold in tighter than sitting, then the servos switch off (_curl_step). The feet end up lower than the belly, so this is for a robot on a stand or in the hand.
+        sky:  the legs unfold outward and then up, with the belly on the floor. The feet only ever rise, so it works anywhere with room.
+        service: the legs straight out to the sides at hip height, to reach screws and cables. The feet only rise here too."""
         moving, there = FOLDS[name]
         if not self.armed:
             raise CommandError("motion is locked: confirm with YES in the web page first")
         if self.state == "FAULT":
             raise CommandError("clear the fault first")
-        if self.state in (moving, there):
+        asleep = self.state == "CURLED" and not self.torque_on         # curl again then tucks the legs back in
+        if self.state in (moving, there) and not (asleep and name == "curl"):
             return "already in the %s pose" % name
         if self.state == "STANDING" and self.feet_loaded is False:
-            if self.gait.moving or self.settle is not None or self.autotrim is not None:
-                raise CommandError("stop walking first, then " + name)
+            if self.gait.moving or self.settle is not None or self.autotrim is not None or self.show is not None:
+                raise CommandError("stop moving first, then " + name)
             self.cmd = (0.0, 0.0, 0.0); self.sit_pending = False       # goes through the sitting pose (FOLD2 below)
-        elif self.state not in ("SLEEP", "CURLED", "SKY"):
+        elif self.state != "SLEEP" and self.state not in FOLDED:
             raise CommandError("sit down first, then " + name)
         else:
             self._power_up()
-        self._relax([self.geo.sleep, self.geo.curl, self.geo.sky])
+        self._relax([self.geo.sleep, self.geo.curl, self.geo.sky, self.geo.service])
         self.curl_bad_s = 0.0
         self.fold = name
         # Legs that are neither folded, curled nor up (hanging or spread) go through the sitting pose first.
-        tidy = self._legs_up() or all(q[1] < math.radians(-70.0) and q[2] > math.radians(70.0) for q in self.q_cmd.values())
+        tidy = self._legs_up() or (self.state == "SERVICE" and name == "sky") or all(q[1] < math.radians(-70.0) and q[2] > math.radians(70.0) for q in self.q_cmd.values())
         if tidy:
             self._fold_go()
         else:
             self._begin(self._all(self.geo.sleep), "FOLD2")
-        self._note("curling the legs in" if name == "curl" else "raising the legs to the sky")
-        return "curling" if name == "curl" else "raising the legs"
+        self._note({"curl": "curling the legs in", "sky": "raising the legs to the sky", "service": "stretching the legs out for service"}[name])
+        return {"curl": "curling", "sky": "raising the legs", "service": "stretching the legs out"}[name]
 
     def _fold_go(self):
-        q = self.geo.curl if self.fold == "curl" else self.geo.sky
-        slow = self.fold == "sky" or self._legs_up()
+        q = getattr(self.geo, self.fold)
+        slow = self.fold != "curl" or self._legs_up()
         self._begin(self._all(q), FOLDS[self.fold][1], self._swing_time(q) if slow else None)
 
     def _fold_guard(self, dt):
@@ -467,8 +509,24 @@ class Robot(object):
                     bad = "%s %s" % (n.replace("_", " "), k)
         self.curl_bad_s = self.curl_bad_s + dt if bad else 0.0
         if self.curl_bad_s >= 0.15:
-            self._begin(self._all(self.geo.sleep), "SITTING", self._swing_time(self.geo.sleep) if self.fold == "sky" else None)
+            self._begin(self._all(self.geo.sleep), "SITTING", self._swing_time(self.geo.sleep) if self.fold != "curl" else None)
             self._note("%s stopped: %s met something%s; back to sitting" % (self.fold, bad, " (is the robot on the floor?)" if self.fold == "curl" else ""))
+
+    def _curl_step(self, dt):
+        """Curled: hold for curl_sleep_s, then switch the servos off. The legs stay folded by gearbox friction (checked on the robot,
+        2026-12-31). Any command that moves the legs switches them on again, starting from where the legs are."""
+        self._curl_t += dt
+        if self.torque_on:
+            self.driver.write_joints(self.q_cmd)
+            if self.curl_sleep > 0.0 and self._curl_t >= self.curl_sleep:
+                self.driver.disable_torque()
+                self.torque_on = False
+                self._note("asleep: legs curled, servos off")
+            return
+        loose = [n for n in self.geo.leg_order if max(abs(a - b) for a, b in zip(self.q_meas[n], self.geo.curl)) > math.radians(10.0)]
+        if loose and not self.curl_loose:
+            self._note("asleep: %s moved out of the curl" % ", ".join(n.replace("_", " ") for n in loose))
+        self.curl_loose = bool(loose)
 
     def _begin_rise(self, target):
         plan = self._plan_rise() if self.rise_staged else None
@@ -487,10 +545,13 @@ class Robot(object):
             raise CommandError("clear the fault first")
         if self.state in ("SLEEP", "SITTING"):
             return "already sitting"
-        if self.state in ("CURLING", "CURLED", "RAISING", "SKY"):
+        if self.state in FOLDING or self.state in FOLDED:
             if not self.armed:
                 raise CommandError("motion is locked: confirm with YES in the web page first")
-            up = self.state in ("RAISING", "SKY")
+            up = self.state not in ("CURLING", "CURLED")
+            if not self.torque_on:                         # asleep in the curl: wake up where the legs are now
+                self._power_up()
+                self._relax([self.geo.sleep, self.geo.curl])
             self._begin(self._all(self.geo.sleep), "SITTING", self._swing_time(self.geo.sleep) if up else None)
             self._note("bringing the legs down to the sitting pose" if up else "unfolding the legs to the sitting pose")
             return "unfolding to sit"
@@ -498,6 +559,7 @@ class Robot(object):
             raise CommandError("busy standing up")
         self.cmd = (0.0, 0.0, 0.0)
         self.autotrim = None
+        self._show_stop()
         self.sit_pending = True
         self._note("sit requested")
         return "sitting down once stopped"
@@ -505,6 +567,7 @@ class Robot(object):
     def estop(self, reason="E-STOP"):
         self.settle = None
         self.autotrim = None
+        self.show = None
         try:
             self.driver.disable_torque()
         except Exception:
@@ -547,14 +610,123 @@ class Robot(object):
     def cmd_speed(self, v):
         if not _finite(v):
             raise CommandError("speed needs a number")
-        self.gait.speed = _clamp(float(v), 0.2, MAX_SPEED)
-        return "ok"
+        self.gait.speed = _clamp(float(v), 0.2, MAX_SPEED if self.lowv is None else self.lowv_speed)
+        return "ok" if self.gait.speed >= float(v) or self.lowv is None else "low voltage: speed limited to %.2f" % self.lowv_speed
+
+    def _low_voltage_step(self, v):
+        """The supply sagged below low_voltage_v (two readings in a row, 40 ms): keep the speed down until the person lifts the limit.
+        It does not lift by itself: the voltage recovers as soon as the robot slows down, and it would only sag again."""
+        self._lowv_n = self._lowv_n + 1 if 0.0 < v < self.lowv_at else 0
+        if self.lowv is not None:
+            self.lowv = min(self.lowv, v) if v > 0.0 else self.lowv
+        elif self._lowv_n >= 2:
+            self.lowv = v
+            self.gait.speed = min(self.gait.speed, self.lowv_speed)
+            self._note("LOW VOLTAGE: the supply dropped to %.1f V; speed limited to %.2f until you lift the limit" % (v, self.lowv_speed))
+            if self.show is not None and not self.show["stop"]:
+                self._show_stop(); self._note("%s stopped: low voltage" % self.show["name"])
+
+    def cmd_low_voltage_clear(self):
+        if self.lowv is None:
+            return "no limit"
+        v = self.driver.health().get("voltage_v")
+        if isinstance(v, (int, float)) and v < self.v_low:
+            raise CommandError("the supply is still low (%.1f V): charge or change it first" % v)
+        self.lowv = None; self._lowv_n = 0
+        self._note("low-voltage speed limit lifted (speed stays at %.2f until you raise it)" % self.gait.speed)
+        return "limit lifted: raise the speed when you want"
+
+    # ------------------------------------------------------------------ wave and dance
+    def cmd_show(self, name):
+        if not self.armed:
+            raise CommandError("motion is locked: confirm with YES in the web page first")
+        if self.show is not None:                      # pressed again (or the other one): stop
+            self._show_stop()
+            return "stopping"
+        if self.state != "STANDING":
+            raise CommandError("stand first, then " + name)
+        if self.gait.moving or self.settle is not None or self.autotrim is not None or self.sit_pending:
+            raise CommandError("stop moving first, then " + name)
+        if self.lowv is not None:
+            raise CommandError("low voltage: lift the speed limit first")
+        self.pose = self.pose.copy()
+        for amp in (1.0, 0.8, 0.6, 0.4):               # rehearse it: every joint must stay inside its limits from start to end
+            if self._show_fits(name, amp):
+                break
+        else:
+            raise CommandError("%s does not fit from this body position: press Reset body pose first" % name)
+        self.cmd = (0.0, 0.0, 0.0)
+        self.pose_target = self.pose.copy()
+        self.show = {"name": name, "t": 0.0, "amp": amp, "body": 0.0, "leg": 0.0, "swing": 0.0, "stop": False, "over": 0.0}
+        self._note({"wave": "waving hello", "dance": "dancing"}[name] + (" (smaller moves: %d%%)" % round(amp * 100) if amp < 1.0 else ""))
+        return {"wave": "waving", "dance": "dancing"}[name]
+
+    def _show_stop(self):
+        if self.show is not None:
+            self.show["stop"] = True
+
+    def _show_pose(self, name, t, amp, body):
+        p = self.pose.copy()
+        if name == "dance":
+            x, y, z, ro, pi, ya = dance_offsets(t)
+        else:
+            x, y, z, ro, pi, ya = WAVE_SHIFT + (0.0, 0.0, 0.0, 0.0)
+        k = amp * _smooth(body)
+        p.x += k * x; p.y += k * y
+        p.z = _clamp(p.z + k * z, min(p.z, self.geo.height_range[0]), max(p.z, self.geo.height_range[1]))
+        p.roll += math.radians(k * ro); p.pitch += math.radians(k * pi); p.yaw += math.radians(k * ya)
+        return p
+
+    def _show_fits(self, name, amp):
+        feet = dict((n, tuple(a + b for a, b in zip(self.geo.home_foot(n), (0.0, 0.0, self.trim[n])))) for n in self.geo.leg_order)
+        steps = [(i * 0.05, 1.0) for i in range(int(DANCE_S / 0.05) + 1)] if name == "dance" else [(0.0, i / 10.0) for i in range(11)]
+        try:
+            for t, body in steps:
+                self._solve(feet, self._show_pose(name, t, amp, body))
+        except IKError:
+            return False
+        return True
+
+    def _show_step(self, dt):
+        """Advance the show one tick. Dance: only the body moves. Wave: body away from the leg, leg up, swing, leg down, body back;
+        a stop runs the same way back from wherever it is, so the foot is always put down before the weight returns."""
+        sh = self.show
+        cur = self._femur_ma()
+        sh["over"] = sh["over"] + dt if cur and max(abs(v) for v in cur.values()) > self.at_abort_ma else 0.0
+        if sh["over"] > 0.3 and not sh["stop"]:
+            sh["stop"] = True; self._note("%s stopped: a femur drew more than %d mA" % (sh["name"], self.at_abort_ma))
+        def go(key, up, secs):
+            sh[key] = max(0.0, min(1.0, sh[key] + (dt if up else -dt) / secs))
+        if sh["name"] == "dance":
+            sh["t"] = min(DANCE_S, sh["t"] + dt)
+            go("body", not sh["stop"], 0.8)
+            done = sh["t"] >= DANCE_S or (sh["stop"] and sh["body"] <= 0.0)
+        else:
+            if sh["leg"] >= 1.0:
+                sh["t"] += dt
+            back = sh["stop"] or sh["t"] >= 4.5
+            go("swing", sh["leg"] >= 1.0 and not back, 0.5)
+            if sh["swing"] <= 0.0 or not back:
+                go("leg", sh["body"] >= 1.0 and not back, 1.4)
+            if sh["leg"] <= 0.0 or not back:
+                go("body", not back, 1.0)
+            done = back and sh["body"] <= 0.0 and sh["leg"] <= 0.0
+        if done:
+            self._note("%s finished" % sh["name"]); self.show = None
+
+    def _wave_joints(self, q):
+        """The waving leg: from where the foot stands (q) to the raised pose, plus the swing."""
+        sh = self.show; k = _smooth(sh["leg"]); s = _smooth(sh["swing"]) * math.sin(2.0 * math.pi * 0.9 * sh["t"])
+        up = (WAVE_Q[0] + math.radians(20.0) * s, WAVE_Q[1], WAVE_Q[2] + math.radians(10.0) * s)
+        return tuple(a + (b - a) * k for a, b in zip(q, up))
 
     def cmd_pose(self, m):
         if self.state != "STANDING":
             raise CommandError("not standing")
         if self.autotrim is not None:
             raise CommandError("auto-trim is running")
+        if self.show is not None:
+            raise CommandError("busy: " + self.show["name"])
         new = self.pose_target.copy()
         lim = {"height": (self.geo.height_range[0], self.geo.height_range[1]), "roll": (-15, 15),
                "pitch": (-15, 15), "yaw": (-20, 20), "shift_x": (-40, 40), "shift_y": (-40, 40)}
@@ -661,7 +833,7 @@ class Robot(object):
             dur = max(self.rise_min, dmax / self.rise_speed)
         self.tr = {"t": 0.0, "dur": dur, "q0": dict(q0), "q1": dict(target), "next": next_state}
         self.state = {"RISING": "RISING", "UP": "RISING", "CENTER": "RISING", "DOWN": "RISING", "UNCURL": "RISING", "SITTING": "SITTING",
-                      "CURLED": "CURLING", "SKY": "RAISING", "FOLD2": FOLDS[self.fold][0]}.get(next_state, self.state)
+                      "CURLED": "CURLING", "SKY": "RAISING", "SERVICE": "SPREADING", "FOLD2": FOLDS[self.fold][0]}.get(next_state, self.state)
         self.gait.reset()
 
     # ------------------------------------------------------------------ control step
@@ -679,15 +851,18 @@ class Robot(object):
                 if m:
                     self.q_meas = dict(m)
                 self._sample_supply(dt)
-                if self.state in ("RISING", "SITTING", "CURLING", "RAISING"):
+                if self.state in ("RISING", "SITTING") + FOLDING:
                     self._step_transition(dt)
                 elif self.state == "STANDING":
                     self._step_standing(dt)
-                elif self.state in ("SLEEP", "CURLED", "SKY") and self.torque_on:
+                elif self.state == "CURLED":
+                    self._curl_step(dt)
+                elif self.state in ("SLEEP",) + FOLDED and self.torque_on:
                     self.driver.write_joints(self.q_cmd)       # keep holding the folded pose
                 if self.state != "STANDING":
                     self.autotrim = None
-                    if self.state in ("SLEEP", "SITTING", "CURLING", "CURLED", "RAISING", "SKY", "FAULT"):
+                    self.show = None
+                    if self.state in ("SLEEP", "SITTING", "FAULT") + FOLDING + FOLDED:
                         self.plant_off = {}; self.plant_rem = {}
                     if self.state != "WALKING":
                         self.trim_cur = dict((n, 0.0) for n in self.geo.leg_order)
@@ -708,6 +883,8 @@ class Robot(object):
         if self.battery_path and self.t - self._bat_saved >= 30.0:
             self._bat_saved = self.t
             self.save_battery()
+        if isinstance(v, (int, float)):
+            self._low_voltage_step(float(v))
         if isinstance(v, (int, float)) and self.t - self._hist_t >= 0.2:
             self._hist_t = self.t
             self.history.append((round(self.t, 1), round(float(v), 2), round(float(a or 0.0), 2)))
@@ -733,9 +910,9 @@ class Robot(object):
                 q[n] = tuple(a + (b - a) * e for a, b in zip(tr["q0"][n], tr["q1"][n]))
         self.q_cmd = q
         self.driver.write_joints(q)
-        if self.state in ("CURLING", "RAISING"):
+        if self.state in FOLDING:
             self._fold_guard(dt)
-            if self.state not in ("CURLING", "RAISING"):
+            if self.state not in FOLDING:
                 return
         if s >= 1.0 and tr["next"] == "UNCURL":
             self._begin_rise(self._home_joints(self.pose))
@@ -756,9 +933,10 @@ class Robot(object):
         if s >= 1.0:
             nxt = tr["next"]
             self.tr = None
-            if nxt in ("CURLED", "SKY"):
+            if nxt in FOLDED:
                 self.state = nxt
-                self._note("curled" if nxt == "CURLED" else "legs up")
+                self._curl_t = 0.0; self.curl_loose = False
+                self._note({"CURLED": "curled", "SKY": "legs up", "SERVICE": "legs out for service"}[nxt])
                 return
             self.driver.relax = None
             if nxt == "RISING":
@@ -875,6 +1053,8 @@ class Robot(object):
             raise CommandError("stand first (and stop walking)")
         if self.settle is not None:
             raise CommandError("wait for the re-plant to finish")
+        if self.show is not None:
+            raise CommandError("busy: " + self.show["name"])
         if self.autotrim is not None:
             raise CommandError("auto-trim is already running")
         if self._femur_ma() is None:
@@ -1020,7 +1200,7 @@ class Robot(object):
 
     def _step_standing(self, dt):
         cmd = self.cmd
-        if self.t - self.cmd_time > self.watchdog_s or self.settle is not None or self.autotrim is not None:
+        if self.t - self.cmd_time > self.watchdog_s or self.settle is not None or self.autotrim is not None or self.show is not None:
             cmd = (0.0, 0.0, 0.0)                              # watchdog: no recent command means stop; no walking while settling
         self._slew_pose(dt)
         self.gait.update(cmd, dt)
@@ -1045,9 +1225,17 @@ class Robot(object):
             if dz:
                 x, y, z = feet[n]
                 feet[n] = (x, y, z + dz)
+        if self.show is not None:
+            self._show_step(dt)
+        sh = self.show
+        self.pose_show = self._show_pose(sh["name"], sh["t"], sh["amp"], sh["body"]) if sh else None
+        if sh and sh["leg"] > 0.0:
+            stance = dict(stance); stance[WAVE_LEG] = False
         self._update_speed(dt, feet, stance)
         try:
-            q = self._solve(feet, self.pose)
+            q = self._solve(feet, self.pose_show or self.pose)
+            if sh and sh["leg"] > 0.0:
+                q[WAVE_LEG] = self._wave_joints(q[WAVE_LEG])
             self.ik_hold_s = 0.0
             self.ik_message = None
             self.gait.limit = min(1.0, self.gait.limit + 0.4 * dt)
@@ -1059,6 +1247,7 @@ class Robot(object):
             self.gait.limit = max(0.0, self.gait.limit - 3.0 * dt)
             if self.ik_hold_s > self.ik_hold_fault_s:
                 self.cmd = (0.0, 0.0, 0.0)
+                self.show = None
                 self.pose = self.pose_good.copy()
                 self.pose_target = self.pose_good.copy()
                 self.ik_hold_s = 0.0
@@ -1085,7 +1274,7 @@ class Robot(object):
             self.clip_ticks += 1
         self.q_cmd = out
         self.driver.write_joints(out)
-        if self.sit_pending and not self.gait.moving:
+        if self.sit_pending and not self.gait.moving and self.show is None:
             self.sit_pending = False
             self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "SITTING")
             self._note("sitting down")
@@ -1107,7 +1296,7 @@ class Robot(object):
             g = self.geo
             q = self.q_meas
             if self.state == "STANDING":
-                pose = self.pose
+                pose = self.pose_show or self.pose
             else:
                 # Not under gait control: rest the body on its belly or on the feet, whichever is higher.
                 low = 0.0
@@ -1139,6 +1328,8 @@ class Robot(object):
                     warns.append("servo supply LOW: %.1f V" % v)
                 elif v > self.v_high:
                     warns.append("servo supply HIGH: %.1f V" % v)
+            if self.lowv is not None:
+                warns.append("LOW VOLTAGE (down to %.1f V): speed limited to %.2f" % (self.lowv, self.lowv_speed))
             lat = dh.get("usb_latency_ms")
             if isinstance(lat, (int, float)) and lat > 4:
                 warns.append("USB serial latency timer is %d ms (should be 1): servo bus will be slow" % lat)
@@ -1152,7 +1343,8 @@ class Robot(object):
                     warns.append("battery low: about %d%%" % bat["pct"])
             walking = self.state == "STANDING" and self.gait.moving
             return {"t": round(self.t, 2), "state": "WALKING" if walking else self.state, "fault": self.fault,
-                    "torque": self.torque_on, "gait": self.gait.name, "speed": self.gait.speed,
+                    "torque": self.torque_on, "asleep": self.state == "CURLED" and not self.torque_on, "curl_loose": self.state == "CURLED" and self.curl_loose, "gait": self.gait.name, "speed_set": round(self.gait.speed, 2), "show": self.show["name"] if self.show else None,
+                    "low_v": None if self.lowv is None else {"min_v": round(self.lowv, 1), "speed": self.lowv_speed},
                     "cmd": list(self.cmd), "watchdog_age": round(min(99.0, self.t - self.cmd_time), 2),
                     "phase": round(self.gait.phase, 3), "stride": [round(v, 1) for v in self.gait.stride],
                     "yaw_stride_deg": round(math.degrees(self.gait.yaw), 1),

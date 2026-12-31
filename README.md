@@ -22,7 +22,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
 - **Live camera** (Raspberry Pi camera, tested with Camera Module 3 Wide) in the main area of the page, or in its own tab on a phone. It runs only while someone is watching. Focus, frame rate, size, exposure, shutter, gain, color and white balance can be set on the page.
 - **IMU tab** (BNO085): artificial horizon, roll, pitch and relative heading, an option to tilt the 3D robot with it, and a small horizon with the heading over the camera picture. Display only for now.
 - **Three gaits**: tripod, ripple and wave, with adjustable speed, body height, roll, pitch and yaw.
-- **Poses**: Stand, Sit (belly on the floor), Curl (legs tucked in tight, for a robot on its stand or being carried) and Sky (all six legs straight up).
+- **Poses**: Stand, Sit (belly on the floor), Curl and sleep (legs tucked in tight and servos off, for a robot on its stand or being carried), Sky (all six legs straight up) and Service (legs straight out, to reach screws and cables). Wave and Dance from standing.
 - **Stand-up and sit-down** sequences that start from the measured joint positions, then re-plant the feet and balance the load across the six femur servos using their current readings.
 - **A safety layer**: boots asleep, watchdog on every drive command, latching E-STOP, joint limits enforced three times, joint-speed limiter, servo hardware-error detection, and a clean sit-down on shutdown.
 - **A built-in documentation page** (`/docs`, also in `pxhex/web/docs.html`) with the mechanics, the kinematics derivation, the gait maths, the driver rules, the HTTP API and the configuration reference. It is served by the robot itself, so it works without internet.
@@ -215,7 +215,8 @@ The software assumes six legs of three joints each (a yaw coxa, then a femur and
 - E-STOP cuts torque on all 18 servos and latches a fault until cleared.
 - Joint limits at least 3° inside every measured mechanical stop, enforced in the solver, in the stand-up and sit planning, and in the driver. Curl folds the tibias further than the walking limits allow, still at least 3° inside the stops.
 - Curl stops and returns to sitting if a joint is blocked. Use it only with the robot off the floor: the curled feet are lower than the belly.
-- The femur currents tell whether a standing robot is on the floor or on its stand. Curl and Sky are refused while it stands on the floor; on the stand they work straight away.
+- If the servo supply drops below 6.5 V, the walking speed is limited until you lift the limit in the Body tab.
+- The femur currents tell whether a standing robot is on the floor or on its stand. Curl, Sky and Service are refused while it stands on the floor; on the stand they work straight away.
 - Joint speed is limited (250 deg/s on hardware).
 - Servo protection: hardware-error and silent-servo detection, a femur-current abort during balancing, and supply voltage, current and battery warnings.
 - **The web page has no password.** Anyone on the network can drive the robot. Keep it on a trusted network.

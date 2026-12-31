@@ -19,7 +19,7 @@ header h1{font-size:16px;margin:0;font-weight:600}
 #sim.hw{background:var(--ok);color:#06281a}
 #state{font-weight:700;font-size:13px;padding:3px 10px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
 #state.STANDING,#state.WALKING{border-color:var(--ok);color:var(--ok)}
-#state.RISING,#state.SITTING,#state.CURLING,#state.RAISING{border-color:var(--warn);color:var(--warn)}
+#state.RISING,#state.SITTING,#state.CURLING,#state.RAISING,#state.SPREADING{border-color:var(--warn);color:var(--warn)}
 #state.FAULT{border-color:var(--bad);color:#fff;background:var(--bad)}
 #ctl{display:flex;gap:8px;align-items:center;margin-left:auto}
 #ctl button{min-height:38px;padding:6px 14px}
@@ -171,7 +171,7 @@ html.phone #tabs button.ph:not([data-tab="cam"]){order:1}
 html.phone #tabs button[data-tab="1"]{order:-2}
 html.phone #tabs button[data-tab="7"]{order:-1}
 .pose{display:grid;grid-template-columns:92px 1fr;gap:4px 12px;align-items:center;margin:0 0 12px}
-.pose button{min-height:46px;font-size:15px}
+.pose button{min-height:46px;font-size:15px;line-height:1.2;padding-left:4px;padding-right:4px}
 .pose span{font-size:12px;line-height:1.4;color:var(--dim)}
 .pose.now button{opacity:1;border-color:var(--ok);color:var(--ok)}
 html.phone .tp,html.phone #viewwrap,html.phone #camwrap,html.phone #graphwrap{margin-top:-7px;min-height:0;height:auto}
@@ -287,6 +287,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
         <select id="gait"></select>
         <label class="s" style="flex:1;grid-template-columns:44px 1fr 40px">speed<input type="range" id="speed" min="0.2" max="5" step="0.05" value="2"><output id="speedo">2.00*</output></label>
       </div>
+      <div id="lowv" style="display:none;align-items:center;gap:8px;margin:6px 0;padding:6px 8px;border:1px solid var(--warn);border-radius:8px;color:var(--warn);font-size:12px"><span id="lowvt" style="flex:1"></span><button class="lb" id="lowvb" title="Do this after charging or changing the supply">Lift limit</button></div>
       <label class="s">height<input type="range" id="height" min="50" max="110" step="1" value="95"><output id="heighto"></output></label>
       <label class="s">roll<input type="range" id="roll" min="-15" max="15" step="0.5" value="0"><output id="rollo"></output></label>
       <label class="s">pitch<input type="range" id="pitch" min="-15" max="15" step="0.5" value="0"><output id="pitcho"></output></label>
@@ -310,7 +311,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
         <div id="gplearn" style="display:none">
           <div style="margin:6px 0 3px">Set up the pad (click one, then move that stick / press that button):</div>
           <button class="lb" data-t="forward">forward</button><button class="lb" data-t="left">sidestep</button><button class="lb" data-t="turn">turn</button><button class="lb" data-t="pitch">pitch</button>
-          <button class="lb" data-t="stand">stand</button><button class="lb" data-t="arm">enable motion</button><button class="lb" data-t="sit">sit</button><button class="lb" data-t="curl">curl</button><button class="lb" data-t="sky">sky</button><button class="lb" data-t="estop">E-STOP</button>
+          <button class="lb" data-t="stand">stand</button><button class="lb" data-t="arm">enable motion</button><button class="lb" data-t="sit">sit</button><button class="lb" data-t="curl">curl and sleep</button><button class="lb" data-t="sky">sky</button><button class="lb" data-t="service">service</button><button class="lb" data-t="wave">wave</button><button class="lb" data-t="dance">dance</button><button class="lb" data-t="estop">E-STOP</button>
           <button class="lb" data-t="reset">reset</button>
           <div id="gpprompt" style="color:var(--text);margin-top:4px"></div>
         </div>
@@ -327,8 +328,11 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
     </div>
     <div class="card tp" id="tp8">
       <h2>Poses</h2>
-      <div class="pose" id="p_curl"><button id="curl">Curl</button><span>Legs folded in tight, for carrying or storage. Only with the robot <b>off the floor</b>: the feet end up lower than the belly.</span></div>
+      <div class="pose" id="p_curl"><button id="curl">Curl and sleep</button><span>Legs folded in tight, for carrying or storage; two seconds later the servos switch off. Only with the robot <b>off the floor</b>: the feet end up lower than the belly.</span></div>
       <div class="pose" id="p_sky"><button id="sky">Sky</button><span>All legs straight up, belly on the floor. The legs swing out wide first: keep about 40 cm clear around the robot's center.</span></div>
+      <div class="pose" id="p_service"><button id="service">Service</button><span>Legs straight out to the sides and held there, to reach screws, horns and cables. Needs about 40 cm clear around the robot's center.</span></div>
+      <div class="pose" id="p_wave"><button id="wave">Wave</button><span>From standing: leans away, lifts the right front leg and waves. Press again to stop.</span></div>
+      <div class="pose" id="p_dance"><button id="dance">Dance</button><span>From standing: 15 seconds of swaying, circling and dipping with all feet planted. Press again to stop.</span></div>
       <div id="posehint" style="font-size:12px;line-height:1.4"></div>
     </div>
     <div class="card tp" id="tp9">
@@ -465,14 +469,20 @@ $("stand").onclick = () => post({type:"stand"});
 $("sit").onclick = () => post({type:"sit"});
 const onStand=()=>!!st&&st.feet_loaded===false;   // the feet carry nothing: on its stand
 let curlOk=false;   // asked once per page load
-$("curl").onclick = () => { if(onStand()||curlOk||confirm("Curl folds the feet lower than the belly.\n\nIs the robot off the floor (on its stand or in your hands), with fingers clear of the legs?")){ if(!onStand()) curlOk=true; post({type:"curl"}); } };
+$("curl").onclick = () => { if(onStand()||curlOk||confirm("Curl and sleep folds the feet lower than the belly.\n\nIs the robot off the floor (on its stand or in your hands), with fingers clear of the legs?")){ if(!onStand()) curlOk=true; post({type:"curl"}); } };
 let skyOk=false;
 $("sky").onclick = () => { if(onStand()||skyOk||confirm("Sky swings all six legs out wide and then straight up.\n\nIs there about 40 cm clear around the robot's center, with nobody's fingers near the legs?")){ if(!onStand()) skyOk=true; post({type:"sky"}); } };
+let svcOk=false;
+$("service").onclick = () => { if(onStand()||svcOk||confirm("Service stretches all six legs straight out.\n\nIs there about 40 cm clear around the robot's center, with nobody's fingers near the legs?")){ if(!onStand()) svcOk=true; post({type:"service"}); } };
+$("wave").onclick = () => post({type:"wave"});
+$("dance").onclick = () => post({type:"dance"});
 $("estop").onclick = () => post({type:"estop"});
 $("estop2").onclick = () => post({type:"estop"});
 $("clear").onclick = () => post({type:"clear"});
 $("gait").onchange = e => post({type:"gait",name:e.target.value});
-$("speed").oninput = e => { $("speedo").textContent=(+e.target.value).toFixed(2)+(+e.target.value>1.3?"*":""); post({type:"speed",value:+e.target.value},true); };
+let spdT=-1e9; const speedText=v=>{ $("speedo").textContent=v.toFixed(2)+(v>1.3?"*":""); };
+$("lowvb").onclick=async()=>{ const j=await post({type:"low_voltage_clear"}); if(j&&j.ok) toast("limit lifted: raise the speed when you want"); };
+$("speed").oninput = e => { spdT=performance.now(); speedText(+e.target.value); post({type:"speed",value:+e.target.value},true); };
 let poseTimer=0, sliderTouched=-1e9;
 function sendPose(){
   sliderTouched=performance.now();
@@ -778,24 +788,26 @@ setInterval(()=>{
 function ui(){
   if(!st||!info) return;
   padUI(st.pad); camUi(); imuUi();
-  const s=$("state"); s.textContent=st.state+(st.transition!==null?" "+Math.round(st.transition*100)+"%":""); s.className=st.state;
+  const s=$("state"); s.textContent=(st.asleep?"CURLED, ASLEEP":st.state)+(st.transition!==null?" "+Math.round(st.transition*100)+"%":""); s.className=st.state;
   $("fault").textContent=st.fault||""; $("fault").title=st.fault||"";
   if(st.speed){ $("spd").textContent=st.speed.mm_s.toFixed(0); $("spdx").textContent=st.speed.mm_s>3?"("+(st.speed.mm_s/10).toFixed(1)+" cm/s, forward "+st.speed.vx.toFixed(0)+", left "+st.speed.vy.toFixed(0)+")":""; }
   const standing=(st.state==="STANDING"||st.state==="WALKING");
   const locked=!!(info.needs_arm&&!st.armed);
   $("lockbar").style.display=locked?"flex":"none";
-  const posed=(st.state==="CURLED"||st.state==="SKY"), folding=(st.state==="CURLING"||st.state==="RAISING");
+  const posed=(st.state==="CURLED"||st.state==="SKY"||st.state==="SERVICE"), folding=(st.state==="CURLING"||st.state==="RAISING"||st.state==="SPREADING");
   $("stand").disabled=!(st.state==="SLEEP"||posed)||locked; $("sit").disabled=!(standing||((posed||folding)&&!locked))||st.sit_pending;
-  const air=st.state==="STANDING"&&onStand()&&!st.settling&&!st.autotrim;
-  $("curl").disabled=!(st.state==="SLEEP"||st.state==="SKY"||air)||locked; $("sky").disabled=!(st.state==="SLEEP"||st.state==="CURLED"||air)||locked;
-  $("p_curl").classList.toggle("now",st.state==="CURLED"); $("p_sky").classList.toggle("now",st.state==="SKY");
-  { const t=locked?"Motion is locked: press YES first.":st.state==="FAULT"?"Clear the fault first.":air?"On the stand: choose a pose.":standing?(onStand()?"Stop walking, then choose a pose.":"Press Sit first, then choose a pose."):st.state==="RISING"?"Standing up...":st.state==="SITTING"?"Sitting down...":folding?"Moving...":posed?"Sit or Stand brings the legs back.":onStand()?"On the stand: choose a pose.":"Choose a pose."; if($("posehint").textContent!==t) $("posehint").textContent=t; }
+  const free=st.state==="STANDING"&&!st.settling&&!st.autotrim&&!st.show&&!st.sit_pending, air=free&&onStand();
+  [["curl","CURLED"],["sky","SKY"],["service","SERVICE"]].forEach(([k,s])=>{ $(k).disabled=!(st.state==="SLEEP"||(posed&&st.state!==s)||air||(k==="curl"&&st.asleep))||locked; $("p_"+k).classList.toggle("now",st.state===s); });
+  ["wave","dance"].forEach(k=>{ const on=st.show===k; $(k).disabled=!(on||(free&&!st.low_v))||locked; const t=on?"Stop":k==="wave"?"Wave":"Dance"; if($(k).textContent!==t) $(k).textContent=t; $("p_"+k).classList.toggle("now",on); });
+  $("lowv").style.display=st.low_v?"flex":"none"; if(st.low_v) $("lowvt").textContent="Low voltage ("+st.low_v.min_v.toFixed(1)+" V): speed limited to "+st.low_v.speed.toFixed(2);
+  if(st.speed_set!==undefined&&performance.now()-spdT>1200&&Math.abs(+$("speed").value-st.speed_set)>0.02){ $("speed").value=st.speed_set; speedText(st.speed_set); }
+  { const t=locked?"Motion is locked: press YES first.":st.state==="FAULT"?"Clear the fault first.":st.show?"Moving the stick also stops it.":st.low_v&&standing?"Low voltage: lift the speed limit in the Body tab before Wave or Dance.":air?"On the stand: choose a pose.":standing?(onStand()?"Stop walking, then choose a pose.":"Wave and Dance work from here. For the others press Sit first."):st.state==="RISING"?"Standing up...":st.state==="SITTING"?"Sitting down...":folding?"Moving...":st.asleep?(st.curl_loose?"Asleep, but a leg has moved. Press Curl and sleep again to tuck it in.":"Asleep: the servos are off. Sit or Stand wakes it."):posed?"Sit or Stand brings the legs back.":onStand()?"On the stand: choose a pose.":"Choose a pose. Wave and Dance need the robot standing."; if($("posehint").textContent!==t) $("posehint").textContent=t; }
   $("clear").style.display=st.state==="FAULT"?"inline-block":"none";
   $("gait").disabled=(st.state==="WALKING"); if(document.activeElement!==$("gait")) $("gait").value=st.gait;
-  ["height","roll","pitch","yaw","level"].forEach(k=>$(k).disabled=!standing);
+  ["height","roll","pitch","yaw","level"].forEach(k=>$(k).disabled=!standing||!!st.show);
   { const at=st.autotrim, tr=st.trim||{}; const any=Object.keys(tr).some(k=>Math.abs(tr[k])>=0.05);
     ["height","roll","pitch","yaw","level"].forEach(k=>{ if(at) $(k).disabled=true; });
-    $("atrim").disabled=!(st.state==="STANDING")||!!at||st.settling; $("atclr").disabled=!!at||!any;
+    $("atrim").disabled=!(st.state==="STANDING")||!!at||st.settling||!!st.show; $("atclr").disabled=!!at||!any;
     $("atline").textContent=at?("auto-trim: pass "+at.pass+", "+(at.leg?at.leg.replace("_"," ")+" ("+at.phase+")":at.phase)):(any?("foot trims (mm, + = up): "+Object.keys(tr).map(k=>k.replace("_"," ")+" "+(tr[k]>=0?"+":"")+tr[k].toFixed(1)).join(", ")):""); }
   $("warn").textContent=st.warnings.join(" | "); $("warn").title=st.warnings.join("\n");
   info.legs.forEach(n=>{
@@ -922,7 +934,7 @@ function drawView(cv,over){
 }
 function drawTop(){
   const dpr=fit(topc), W=topc.width, H=topc.height, c=tctx; c.clearRect(0,0,W,H);
-  const k=Math.min(H/560, W/760)*0.95, cx=W/2, cy=H/2;
+  const k=Math.min(H/640, W/800)*0.95, cx=W/2, cy=H/2;
   const T=p=>[cx+(-p[1])*k, cy-(p[0])*k];   // forward = up the screen, left = left
   const b=st.body, R=rpy(b.roll*Math.PI/180,b.pitch*Math.PI/180,b.yaw*Math.PI/180);
   c.fillStyle="#2b333f"; c.strokeStyle="#566377"; c.lineWidth=1.5*dpr; c.beginPath();
