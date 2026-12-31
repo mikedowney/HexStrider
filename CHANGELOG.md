@@ -215,3 +215,11 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Fixed:** the right-hand stick on the page is labelled "turn / pitch" but only turned. Up and down now pitch the body by up to 10 degrees (up = nose down) and letting go levels it, as on the gamepad. A gamepad plugged into the PC does the same if the browser knows its layout.
 - **Pad tab**: says when no stick is set for pitch, and why a pitch was refused.
 - **Docs**: new section 2.6 on powering and wiring the Pi, camera and IMU, with a header pin map and checks. New section 2.7 lists the exact converter, camera and IMU, their limits, where to buy them and what to use if they are gone. Section 2.3 has a table of heights with the printed decks; the 25 mm belly clearance was re-checked against the drawings and a recording from the robot.
+
+## 0.6.3 - Poses tab, Sky pose, Camera Settings tab
+
+- **Poses** tab (key 8) with **Curl**, moved from the top bar, and the new **Sky** pose: all six legs straight up, belly on the floor. Coxa 0, femur -85, tibia -45 degrees (`pose.sky_deg`), at least 3.5 degrees inside the stops on every leg. The swing takes 4 seconds (`pose.sky_time_s`). The feet only rise on the way up, but the legs swing out wide, so keep about 40 cm clear around the robot's center. If a joint meets something, the legs go back to sitting.
+- Sit or Stand brings the legs down again, and so does Shut down. E-STOP lets go of them and they fall outward.
+- Stand with the legs raised by hand now brings them down gently before the normal stand-up.
+- **Camera Settings** tab (key 9): stop, flip and all picture settings moved off the picture. On a phone the picture stays visible next to them.
+- Both poses can be put on a gamepad button in the Pad tab.

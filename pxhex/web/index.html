@@ -19,7 +19,7 @@ header h1{font-size:16px;margin:0;font-weight:600}
 #sim.hw{background:var(--ok);color:#06281a}
 #state{font-weight:700;font-size:13px;padding:3px 10px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
 #state.STANDING,#state.WALKING{border-color:var(--ok);color:var(--ok)}
-#state.RISING,#state.SITTING,#state.CURLING{border-color:var(--warn);color:var(--warn)}
+#state.RISING,#state.SITTING,#state.CURLING,#state.RAISING{border-color:var(--warn);color:var(--warn)}
 #state.FAULT{border-color:var(--bad);color:#fff;background:var(--bad)}
 #ctl{display:flex;gap:8px;align-items:center;margin-left:auto}
 #ctl button{min-height:38px;padding:6px 14px}
@@ -45,10 +45,9 @@ html.nocam #camwrap,html.nocam #sbar{display:none}
 #camwrap{background:#000}
 #camimg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none}
 #cammsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:var(--dim);font-size:13px}
-#cambar{position:absolute;right:8px;top:8px;display:flex;gap:4px}
-#cambar .lb{background:#000a;margin:0}
-#camset{display:none;position:absolute;right:8px;top:44px;width:min(290px,calc(100% - 16px));max-height:calc(100% - 52px);overflow-y:auto;background:#0c1016d9;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}
-#camset.on{display:block}
+#cambar{display:flex;gap:6px;margin-bottom:8px}
+#cambar button{flex:1}
+#camset{font-size:12px}
 #camset label.s{grid-template-columns:74px 1fr 52px;margin:2px 0}
 #camset label.s output{text-align:right}
 #camset select{grid-column:2/4;min-height:30px;padding:2px 6px}
@@ -113,8 +112,8 @@ td.name{white-space:nowrap}
 #side{overflow:hidden}
 #side>.card{flex:none}
 #side>.tp{flex:1 1 0}
-#tabs{display:flex;gap:4px;flex:none}
-#tabs button{flex:1;min-height:34px;padding:4px 2px;font-size:12px;border-radius:6px 6px 0 0;white-space:nowrap}
+#tabs{display:flex;flex-wrap:wrap;gap:4px;flex:none}
+#tabs button{flex:1 1 auto;min-width:0;min-height:34px;padding:4px 2px;font-size:12px;border-radius:6px 6px 0 0;white-space:nowrap}
 #tabs button b{color:var(--dim);margin-right:3px}
 #tabs button.on{background:var(--panel);border-color:var(--accent);border-bottom-color:var(--panel);color:#fff}
 #tabs button.on b{color:var(--accent)}
@@ -139,7 +138,7 @@ html.phone #warn:empty,html.phone #fault:empty{display:none}
 html.phone,html.phone body{overscroll-behavior:none}
 html.phone .pad,html.phone #view,html.phone #top,html.phone #tabs button,html.phone button,html.phone .padbox{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 html.phone #top,html.phone #graph{touch-action:none}
-html.phone #tabs{touch-action:pan-x}
+html.phone #tabs{touch-action:pan-x;flex-wrap:nowrap}
 html.phone #side>.tp{flex:none;overflow-x:hidden;overflow-y:auto}
 html.phone #topwrap.on{height:auto}
 /* ---------------- phone, portrait: one screen, joysticks on top, E-STOP bar at the bottom ---------------- */
@@ -150,7 +149,7 @@ html.phone #viewwrap,html.phone #graphwrap,html.phone #camwrap,html.phone #sbar{
 html.phone #viewwrap.on,html.phone #camwrap.on{display:block}
 html.phone #horizon{width:132px;margin-bottom:6px}
 html.pl #horizon{width:96px;margin-bottom:4px}
-html.nocam #tabs button[data-tab="cam"]{display:none!important}
+html.nocam #tabs button[data-tab="cam"],html.nocam #tabs button[data-tab="9"]{display:none!important}
 html.phone #graphwrap.on{display:flex}
 html.phone #hint{display:none}
 html.phone .bar{display:none}
@@ -162,6 +161,15 @@ html.phone .card{padding:8px}
 html.phone #tabs button{min-height:40px;font-size:13px}
 html.phone #tabs button b{display:none}
 html.phone #tabs button.ph{display:block}
+html.phone #tabs button[data-tab="cam"]{order:-4}
+html.phone #tabs button[data-tab="9"]{order:2}
+html.phone #tabs button.ph:not([data-tab="cam"]){order:1}
+html.phone #tabs button[data-tab="1"]{order:-2}
+html.phone #tabs button[data-tab="8"]{order:-1}
+.pose{display:grid;grid-template-columns:92px 1fr;gap:4px 12px;align-items:center;margin:0 0 12px}
+.pose button{min-height:46px;font-size:15px}
+.pose span{font-size:12px;line-height:1.4;color:var(--dim)}
+.pose.now button{opacity:1;border-color:var(--ok);color:var(--ok)}
 html.phone .tp,html.phone #viewwrap,html.phone #camwrap,html.phone #graphwrap{margin-top:-7px;min-height:0;height:auto}
 html.phone input[type=range]{height:30px}
 html.phone button,html.phone select{min-height:42px}
@@ -195,6 +203,8 @@ html.pp .tp,html.pp #viewwrap,html.pp #camwrap,html.pp #graphwrap{grid-area:4/1/
 html.pp #tabs button{flex:1 0 auto;padding:4px 7px}
 html.pp #spdline{margin:0!important}
 
+html.pp.camset #camwrap{display:block;align-self:start;height:38%}
+html.pp.camset #tp9{align-self:end;height:61%;margin-top:0}
 /* ---------------- phone, landscape: pads at the two edges, tabs in the middle, E-STOP in the top bar ---------------- */
 html.pl header{gap:6px;padding:3px 8px}
 html.pl header h1,html.pl #ver{display:none}
@@ -221,6 +231,8 @@ html.pl #spdline{grid-area:3/1/4/2;margin:0!important;font-size:11px!important;l
 html.pl #spdx{display:none}
 html.pl #tabs{grid-area:1/2;overflow-x:auto}
 html.pl .tp,html.pl #viewwrap,html.pl #camwrap,html.pl #graphwrap{grid-area:2/2/4/3}
+html.pl.camset #camwrap{display:block;justify-self:start;width:49%}
+html.pl.camset #tp9{justify-self:end;width:50%}
 html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
 @media (max-width:900px){
   body{overflow:auto;display:block;padding-bottom:72px}
@@ -242,14 +254,14 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
   <button id="shut" title="Sit down, cut servo power, exit the program and power the Pi off so the power can be pulled safely">Shut down</button>
   <h1>HexStrider</h1><span id="ver" style="color:var(--dim);font-size:12px"></span><span id="sim">DRY RUN</span><span id="state">...</span>
   <span id="fault" style="color:var(--bad)"></span><span id="warn"></span>
-  <div id="ctl"><button id="stand">Stand</button><button id="sit">Sit</button><button id="curl" title="Fold the legs in tight. Only with the robot off the floor (on a stand or in your hands)">Curl</button><button id="clear">Clear fault</button><button id="estop">E-STOP</button></div>
+  <div id="ctl"><button id="stand">Stand</button><button id="sit">Sit</button><button id="clear">Clear fault</button><button id="estop">E-STOP</button></div>
   <button id="fs" title="Full screen on/off (hides the browser bars)">&#9974;</button><a id="docl" href="/docs" target="_blank" rel="noopener" title="Documentation: mechanics, inverse kinematics, software, operation">Docs</a><span id="conn">connecting...</span>
 </header>
 <div id="lockbar"><div><b>MOTION LOCKED.</b> The real robot is connected but nothing can move. Before you enable it: legs clear of anything in the way, power on, and E-STOP within reach.</div><button id="arm">YES - enable motion</button></div>
 <main>
   <div class="col">
     <div id="views"><div id="split">
-      <div class="card" id="camwrap"><img id="camimg" alt="Live camera picture"><div id="cammsg">camera</div><div id="cambar"><button class="lb" id="camcfg" title="Focus, frame rate, exposure and picture settings">settings</button><button class="lb" id="camflip" title="Turn the picture upside down (for a camera mounted the other way up)">flip</button><button class="lb" id="camonoff" title="Stop or start the video. The camera itself switches off when nobody is watching">stop</button></div><div id="camfps"></div><div id="camset"></div></div>
+      <div class="card" id="camwrap"><img id="camimg" alt="Live camera picture"><div id="cammsg">camera</div><div id="camfps"></div></div>
       <div id="sbar" title="Drag to make the camera or the 3D view bigger. Double-click for equal halves"><i></i></div>
       <div class="card" id="viewwrap"><canvas id="view"></canvas><div id="hint">drag to rotate &middot; wheel to zoom</div></div>
     </div></div>
@@ -266,7 +278,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
       </div>
       <div id="spdline" style="margin-top:4px;font-size:13px;text-align:center">ground speed <b id="spd">0</b> mm/s <span id="spdx" style="color:var(--dim)"></span></div>
     </div>
-    <div id="tabs"><button data-tab="cam" class="ph">Camera</button><button data-tab="1"><b>1</b>Body</button><button data-tab="2"><b>2</b>Top</button><button data-tab="3"><b>3</b>Legs</button><button data-tab="4"><b>4</b>Pad</button><button data-tab="5"><b>5</b>Status</button><button data-tab="6"><b>6</b>Log</button><button data-tab="7"><b>7</b>IMU</button><button data-tab="3d" class="ph">3D</button><button data-tab="pow" class="ph">Power</button></div>
+    <div id="tabs"><button data-tab="cam" class="ph">Camera</button><button data-tab="1"><b>1</b>Body</button><button data-tab="2"><b>2</b>Top</button><button data-tab="3"><b>3</b>Legs</button><button data-tab="4"><b>4</b>Pad</button><button data-tab="5"><b>5</b>Status</button><button data-tab="6"><b>6</b>Log</button><button data-tab="7"><b>7</b>IMU</button><button data-tab="8"><b>8</b>Poses</button><button data-tab="9"><b>9</b>Camera Settings</button><button data-tab="3d" class="ph">3D</button><button data-tab="pow" class="ph">Power</button></div>
     <div class="card tp" id="tp1">
       <h2>Body</h2>
       <div class="row" style="margin-bottom:8px">
@@ -294,7 +306,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
         <div id="gplearn" style="display:none">
           <div style="margin:6px 0 3px">Set up the pad (click one, then move that stick / press that button):</div>
           <button class="lb" data-t="forward">forward</button><button class="lb" data-t="left">sidestep</button><button class="lb" data-t="turn">turn</button><button class="lb" data-t="pitch">pitch</button>
-          <button class="lb" data-t="stand">stand</button><button class="lb" data-t="arm">enable motion</button><button class="lb" data-t="sit">sit</button><button class="lb" data-t="curl">curl</button><button class="lb" data-t="estop">E-STOP</button>
+          <button class="lb" data-t="stand">stand</button><button class="lb" data-t="arm">enable motion</button><button class="lb" data-t="sit">sit</button><button class="lb" data-t="curl">curl</button><button class="lb" data-t="sky">sky</button><button class="lb" data-t="estop">E-STOP</button>
           <button class="lb" data-t="reset">reset</button>
           <div id="gpprompt" style="color:var(--text);margin-top:4px"></div>
         </div>
@@ -308,6 +320,17 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
     <div class="card tp" id="tp6">
       <h2 style="display:flex;align-items:center;gap:8px">Event log <span style="text-transform:none;letter-spacing:0">(newest first)</span><button class="lb" id="logcopy" style="margin-left:auto" title="Copy the whole log to the clipboard">Copy</button></h2>
       <div id="notes"></div>
+    </div>
+    <div class="card tp" id="tp8">
+      <h2>Poses</h2>
+      <div class="pose" id="p_curl"><button id="curl">Curl</button><span>Legs folded in tight, for carrying or storage. Only with the robot <b>off the floor</b>: the feet end up lower than the belly.</span></div>
+      <div class="pose" id="p_sky"><button id="sky">Sky</button><span>All legs straight up, belly on the floor. The legs swing out wide first: keep about 40 cm clear around the robot's center.</span></div>
+      <div id="posehint" style="font-size:12px;line-height:1.4"></div>
+    </div>
+    <div class="card tp" id="tp9">
+      <h2>Camera settings</h2>
+      <div id="cambar"><button id="camonoff" title="Stop or start the video on this screen">stop</button><button id="camflip" title="Turn the picture upside down (for a camera mounted the other way up)">flip</button></div>
+      <div id="camset"></div>
     </div>
     <div class="card tp" id="tp7">
       <h2>IMU</h2>
@@ -436,6 +459,8 @@ $("stand").onclick = () => post({type:"stand"});
 $("sit").onclick = () => post({type:"sit"});
 let curlOk=false;   // asked once per page load
 $("curl").onclick = () => { if(curlOk||confirm("Curl folds the feet lower than the belly.\n\nIs the robot off the floor (on its stand or in your hands), with fingers clear of the legs?")){ curlOk=true; post({type:"curl"}); } };
+let skyOk=false;
+$("sky").onclick = () => { if(skyOk||confirm("Sky swings all six legs out wide and then straight up.\n\nIs there about 40 cm clear around the robot's center, with nobody's fingers near the legs?")){ skyOk=true; post({type:"sky"}); } };
 $("estop").onclick = () => post({type:"estop"});
 $("estop2").onclick = () => post({type:"estop"});
 $("clear").onclick = () => post({type:"clear"});
@@ -488,12 +513,13 @@ $("logcopy").onclick=()=>{
   copyText(t).then(()=>toast("copied "+t.split("\n").length+" log lines"),()=>toast("could not copy: select the text and copy it by hand"));
 };
 // ---------------------------------------------------------------- tabs (1 Body, 2 Top, 3 Legs, 4 Pad, 5 Status)
-const TABIDS={1:"tp1",2:"topwrap",3:"tp3",4:"tp4",5:"tp5",6:"tp6",7:"tp7","cam":"camwrap","3d":"viewwrap","pow":"graphwrap"};
+const TABIDS={1:"tp1",2:"topwrap",3:"tp3",4:"tp4",5:"tp5",6:"tp6",7:"tp7",8:"tp8",9:"tp9","cam":"camwrap","3d":"viewwrap","pow":"graphwrap"};
 const PHONETABS={"cam":1,"3d":1,"pow":1};      // on a big screen these are always visible
 function showTab(n){
   n=String(n); if(!TABIDS[n] || (PHONETABS[n] && !document.documentElement.classList.contains("phone"))) n="1";
   for(const k in TABIDS){ $(TABIDS[k]).classList.toggle("on",k===n); }
-  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===n));
+  document.documentElement.classList.toggle("camset",n==="9");
+  document.querySelectorAll("#tabs button").forEach(b=>{ const on=b.dataset.tab===n; b.classList.toggle("on",on); if(on&&document.documentElement.classList.contains("phone")) b.scrollIntoView({block:"nearest",inline:"nearest"}); });
   try{ localStorage.setItem("pxhexTab",n); }catch(e){}
   dirty=true;
 }
@@ -508,11 +534,11 @@ function camStop(msg){ if(vid.live){ vid.live=false; $("camimg").removeAttribute
 function camUi(){
   const c=st&&st.cam, has=!!(c&&c.available);
   if(document.documentElement.classList.contains("nocam")===has){ document.documentElement.classList.toggle("nocam",!has); dirty=true;
-    if(!has&&(document.querySelector("#tabs button.on")||{dataset:{}}).dataset.tab==="cam") showTab("1"); }
+    if(!has&&((document.querySelector("#tabs button.on")||{dataset:{}}).dataset.tab||"").match(/^(cam|9)$/)) showTab("1"); }
   if(!has){ if(vid.live) camStop(""); return; }
-  $("camonoff").textContent=vid.on?"stop":"start"; $("camflip").style.display=vid.on?"":"none"; camSetUi(c);
+  $("camonoff").textContent=vid.on?"stop":"start"; $("camflip").disabled=!vid.on; camSetUi(c);
   $("camfps").textContent=vid.live&&c.fps?c.fps.toFixed(0)+" fps":"";
-  if(!vid.on){ camStop("camera off"); return; }
+  if(!vid.on){ camStop("camera off (start it in the Camera Settings tab)"); return; }
   if(!camVisible()){ if(vid.live) camStop(""); return; }
   if(!vid.live){ if(performance.now()<vid.retry) return; vid.live=true; $("cammsg").textContent="starting the camera..."; $("camimg").src="/camera.mjpg?"+Date.now(); return; }
   if(c.fps>0) vid.seen=performance.now();
@@ -552,10 +578,8 @@ for(const [k,name,...r] of CAMSET){
   $("camset").append(l);
 }
 { const b=document.createElement("button"); b.className="lb"; b.textContent="reset settings"; b.style.marginTop="6px"; b.onclick=()=>post({type:"cam_reset"}); $("camset").append(b); }
-$("camcfg").onclick=()=>{ $("camcfg").classList.toggle("on",$("camset").classList.toggle("on")); if(st) camUi(); };
 function camSetUi(c){
-  $("camcfg").style.display=vid.on?"":"none"; if(!vid.on){ $("camset").classList.remove("on"); $("camcfg").classList.remove("on"); }
-  if(!c.set||!$("camset").classList.contains("on")) return;
+  if(!c.set||!$("tp9").classList.contains("on")) return;
   for(const [k] of CAMSET) $("c_"+k).show(c.set[k]);
   $("cs_lens").style.display=c.set.autofocus?"none":"";
 }
@@ -732,8 +756,11 @@ function ui(){
   const standing=(st.state==="STANDING"||st.state==="WALKING");
   const locked=!!(info.needs_arm&&!st.armed);
   $("lockbar").style.display=locked?"flex":"none";
-  const curled=(st.state==="CURLED"||st.state==="CURLING");
-  $("stand").disabled=!(st.state==="SLEEP"||st.state==="CURLED")||locked; $("sit").disabled=!(standing||(curled&&!locked))||st.sit_pending; $("curl").disabled=!(st.state==="SLEEP")||locked;
+  const posed=(st.state==="CURLED"||st.state==="SKY"), folding=(st.state==="CURLING"||st.state==="RAISING");
+  $("stand").disabled=!(st.state==="SLEEP"||posed)||locked; $("sit").disabled=!(standing||((posed||folding)&&!locked))||st.sit_pending;
+  $("curl").disabled=!(st.state==="SLEEP"||st.state==="SKY")||locked; $("sky").disabled=!(st.state==="SLEEP"||st.state==="CURLED")||locked;
+  $("p_curl").classList.toggle("now",st.state==="CURLED"); $("p_sky").classList.toggle("now",st.state==="SKY");
+  { const t=locked?"Motion is locked: press YES first.":st.state==="FAULT"?"Clear the fault first.":standing?"Press Sit first, then choose a pose.":st.state==="RISING"?"Standing up...":st.state==="SITTING"?"Sitting down...":folding?"Moving...":posed?"Sit or Stand brings the legs back.":"Choose a pose."; if($("posehint").textContent!==t) $("posehint").textContent=t; }
   $("clear").style.display=st.state==="FAULT"?"inline-block":"none";
   $("gait").disabled=(st.state==="WALKING"); if(document.activeElement!==$("gait")) $("gait").value=st.gait;
   ["height","roll","pitch","yaw","level"].forEach(k=>$(k).disabled=!standing);

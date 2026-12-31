@@ -79,6 +79,12 @@ class Geometry(object):
         for a, (lo, hi) in zip(self.curl, self.limits):
             if not lo <= a <= hi:
                 raise ValueError("pose.curl_deg is outside joint_limits_deg")
+        # Sky pose: every leg straight up, body on its belly. It stays inside each leg's own walking limits.
+        self.sky = tuple(math.radians(v) for v in cfg["pose"].get("sky_deg", (0, -85, -45)))
+        for name in self.leg_order:
+            v = self.limit_violation(self.sky, name)
+            if v:
+                raise ValueError("pose.sky_deg: %s %s" % (name, v[1]))
         r = cfg["pose"].get("home_radius_mm")
         # Like the old software: the home foot sits at the same radius from the hip as the sleep-pose foot.
         self.home_radius = float(r) if r else self.fk_leg(self.sleep)["foot"][0]

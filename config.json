@@ -123,6 +123,12 @@
       -85,
       108
     ],
+    "sky_deg": [
+      0,
+      -85,
+      -45
+    ],
+    "sky_time_s": 4.0,
     "curl_abort_ma": 900.0,
     "curl_abort_err_deg": 10.0,
     "home_height_mm": 95.0,

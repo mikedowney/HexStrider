@@ -498,6 +498,7 @@ cos&theta;3' = (21125 - 3825.0 - 17125.0) / (2&middot;61.847&middot;130.863) = 0
 <p>Standing higher puts the femur and tibia closer to straight (more reach margin for long strides but less torque margin); standing lower does the opposite. The robot was found to walk better at 95 mm than at the old 83 mm.</p>
 <p><b>Sleep (folded) pose:</b> coxa 0&deg;, femur -85&deg;, tibia +80&deg;. The foot is then 175.6 mm out and 22.9 mm below the hip plane, so the body rests on its belly (hip plane 25 mm above the floor). The pose is short of the old folded pose so that sitting down also keeps 3&deg; away from the stops.</p>
 <p><b>Curled pose:</b> coxa 0&deg;, femur -85&deg;, tibia +108&deg; (<code>pose.curl_deg</code>). The foot is tucked in but is about 62 mm below the hip plane, lower than the belly (25 mm), so this pose is only for a robot that is <b>off the floor</b>: on its stand, being carried or in storage. On the floor the folded pose above is already about as tight as the belly allows.</p>
+<p><b>Sky pose:</b> coxa 0&deg;, femur -85&deg;, tibia -45&deg; (<code>pose.sky_deg</code>). All six legs point straight up and the body rests on its belly. Raised by hand against their stops, the legs reach -88.6&deg; to -93.4&deg; (femur) and -48.5&deg; to -51.2&deg; (tibia), so every joint keeps at least 3.5&deg;. The swing takes 4 seconds (<code>pose.sky_time_s</code>). The feet only ever rise on the way up, so it works on the floor, but the legs swing out wide: keep about 40 cm clear around the robot's center.</p>
 
 <!-- ======================================================== 5 -->
 <h2 id="body-ik">5 Body pose and the foot pipeline</h2>
@@ -609,12 +610,14 @@ foot(s)   = R( -yaw&middot;s ) &middot; ( home - offset(s) )</div>
 <tr><td>SLEEP</td><td>Folded pose (0, -85, 80). If torque is on, the pose is held. Boots here.</td></tr>
 <tr><td>RISING</td><td>The staged stand-up (section 9) with sub-stages UP, CENTER, DOWN and a push.</td></tr>
 <tr><td>STANDING</td><td>Gait + body pose + trims at 50 Hz. Walking commands are zeroed while the re-plant or the current balance runs, and after a 0.5 s watchdog timeout.</td></tr>
-<tr><td>SITTING</td><td>Waits for walking to stop and the feet to settle, then eases to the folded pose. Also used to unfold from CURLED.</td></tr>
+<tr><td>SITTING</td><td>Waits for walking to stop and the feet to settle, then eases to the folded pose. Also used to unfold from CURLED and to bring the legs down from SKY.</td></tr>
 <tr><td>CURLING</td><td>Folds the legs into the curled pose. If a joint draws more than 900 mA or lags more than 10&deg; for 0.15 s it has met something, and the legs go back to the folded pose (<code>pose.curl_abort_ma</code>, <code>pose.curl_abort_err_deg</code>). This protects against a blocked leg; it is not a reliable floor detector.</td></tr>
 <tr><td>CURLED</td><td>Curled pose held with torque on. Sit unfolds to the folded pose; Stand unfolds first and then does the normal stand-up. Shut down leaves the legs curled and cuts torque.</td></tr>
+<tr><td>RAISING</td><td>Swings the legs up into the sky pose, with the same check for obstacles as CURLING.</td></tr>
+<tr><td>SKY</td><td>Sky pose held with torque on. Sit brings the legs down; Stand brings them down first and then does the normal stand-up. Shut down also brings them down first. <b>E-STOP lets go of the legs, and they fall outward.</b></td></tr>
 <tr><td>FAULT</td><td>Torque off. Entered by E-STOP, a driver/bus error, a servo hardware error or an internal exception. Leaves only through Clear fault.</td></tr>
 </table>
-<p>Sit cannot be pressed while RISING. Stand is refused until YES has been pressed (real robot) and from any state but SLEEP or CURLED. Curl is accepted only from SLEEP (sit first). Torque-on is done by the driver in a safe way: it reads every servo, copies the present position into the goal position <i>before</i> turning torque on, and refuses if any servo moves more than 3&deg; when it comes on.</p>
+<p>Sit cannot be pressed while RISING. Stand is refused until YES has been pressed (real robot) and from any state but SLEEP, CURLED or SKY. Curl and Sky are accepted from SLEEP (sit first) and from each other. Torque-on is done by the driver in a safe way: it reads every servo, copies the present position into the goal position <i>before</i> turning torque on, and refuses if any servo moves more than 3&deg; when it comes on.</p>
 
 <!-- ======================================================== 9 -->
 <h2 id="stand">9 Stand-up, re-plant and current balancing</h2>
@@ -672,12 +675,12 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <h2 id="gui">11 Web GUI, API and gamepad</h2>
 <h3>11.1 The page</h3>
 <ul>
-<li><b>Top bar:</b> Shut down, the version, the mode badge (HARDWARE is green, a dry run is amber), the state, and the controls <b>Stand, Sit, Curl, Clear fault, E-STOP</b>, always visible. The red bar at the bottom of a phone screen is a second E-STOP.</li>
+<li><b>Top bar:</b> Shut down, the version, the mode badge (HARDWARE is green, a dry run is amber), the state, and the controls <b>Stand, Sit, Clear fault, E-STOP</b>, always visible. The red bar at the bottom of a phone screen is a second E-STOP.</li>
 <li><b>MOTION LOCKED bar</b> (real robot): nothing can stand until <b>YES - enable motion</b> is pressed (or Options on the pad).</li>
 <li><b>Left side:</b> the 3D view (drag to rotate, wheel to zoom) and the supply voltage/current graph with battery estimate. The page fits one screen with no scrolling.</li>
-<li><b>Camera:</b> beside or above the 3D view, whichever gives the larger picture. Drag the bar between them to resize both (double-click for equal halves; remembered by the browser). <b>settings</b> opens the focus, frame rate, size, exposure, shutter, gain and color controls, <b>flip</b> turns the picture upside down (all remembered), <b>stop</b> hides it. A new setting restarts the camera, which takes about a second. <code>pxhex/camera.py</code> runs <code>rpicam-vid</code> at low priority and passes its JPEG frames on, newest first, so a slow link skips frames instead of lagging. The camera runs only while someone is watching.</li>
-<li><b>Right side:</b> the two touch joysticks (move; turn and pitch, where up tips the nose down by up to 10&deg; and letting go levels it) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-7: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims), <b>2 Top</b> (top view), <b>3 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>4 Pad</b> (gamepad status and set-up buttons), <b>5 Status</b> (telemetry), <b>6 Log</b> (the event log, newest first, with a Copy button), <b>7 IMU</b> (artificial horizon, roll, pitch, heading, Set level, Zero heading, which way the board faces, and an option to tilt the 3D robot). The last tab used is remembered.</li>
-<li><b>Phone:</b> on a touch screen under about 520 px the page switches layout. Portrait: joysticks on top, a Stand/Sit/Curl row in the header, the tabs below (with extra <b>Camera</b>, <b>3D</b> and <b>Power</b> tabs), and a full-width E-STOP bar at the bottom. Landscape: joysticks at the edges, E-STOP in the top bar. The 3D view rotates with one finger and pinch-zooms with two.</li>
+<li><b>Camera:</b> beside or above the 3D view, whichever gives the larger picture. Drag the bar between them to resize both (double-click for equal halves; remembered by the browser). The <b>Camera Settings</b> tab has stop, flip (upside down), focus, frame rate, size, exposure, shutter, gain and color controls, all remembered. A new setting restarts the camera, which takes about a second. <code>pxhex/camera.py</code> runs <code>rpicam-vid</code> at low priority and passes its JPEG frames on, newest first, so a slow link skips frames instead of lagging. The camera runs only while someone is watching.</li>
+<li><b>Right side:</b> the two touch joysticks (move; turn and pitch, where up tips the nose down by up to 10&deg; and letting go levels it) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-9: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims), <b>2 Top</b> (top view), <b>3 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>4 Pad</b> (gamepad status and set-up buttons), <b>5 Status</b> (telemetry), <b>6 Log</b> (the event log, newest first, with a Copy button), <b>7 IMU</b> (artificial horizon, roll, pitch, heading, Set level, Zero heading, which way the board faces, and an option to tilt the 3D robot), <b>8 Poses</b> (Curl and Sky), <b>9 Camera Settings</b>. The last tab used is remembered.</li>
+<li><b>Phone:</b> on a touch screen under about 520 px the page switches layout. Portrait: joysticks on top, a Stand/Sit row in the header, the tabs below (with extra <b>Camera</b>, <b>3D</b> and <b>Power</b> tabs), and a full-width E-STOP bar at the bottom. Landscape: joysticks at the edges, E-STOP in the top bar. The 3D view rotates with one finger and pinch-zooms with two.</li>
 <li><b>Recorder:</b> record up to 2 min at 50 Hz and save <code>walk_record.csv</code> (to the NAS <code>results</code> folder if mounted): time, dt, state, stride, phase, volts, amps, commanded/measured angle and current of every joint.</li>
 </ul>
 <h3>11.2 Keyboard</h3>
@@ -698,7 +701,7 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <tr><td>Options (button 9)</td><td>YES - enable motion</td></tr>
 <tr><td>Square (button 3)</td><td>Sit</td></tr>
 <tr><td>Button 2</td><td>E-STOP</td></tr>
-<tr><td>(not assigned)</td><td>Curl: pick a button in the Pad tab if you want one</td></tr>
+<tr><td>(not assigned)</td><td>Curl and Sky: pick a button in the Pad tab if you want one</td></tr>
 </table>
 <p>The deadzone is 0.12 and the pad is sampled at 30 Hz. The L2 trigger (axis 2) rests at -1 and is ignored. The mapping can be changed from the pad panel (click a function, then move the stick or press the button) and is saved in <code>~/.pxhex/gamepad_map.json</code>, which overrides the defaults above. If the pad drops out, a stop command is sent at once, and it reconnects by itself. If pitch does nothing, look at the Pad tab: it says so when no stick is set for it. A pad plugged into the <i>PC</i> is read by the browser instead (a 3D mouse is deliberately ignored). It pitches the body too if the browser knows its layout.</p>
 <h3>11.4 HTTP API</h3>
@@ -715,7 +718,7 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <table>
 <tr><th>Command (<code>"type"</code>)</th><th>Fields</th><th>Notes</th></tr>
 <tr><td>move</td><td>x, y, w in [-1, 1]</td><td>forward, left, counter-clockwise; must be re-sent more often than every 0.5 s</td></tr>
-<tr><td>stand, sit, curl, estop, clear</td><td></td><td>as the buttons</td></tr>
+<tr><td>stand, sit, curl, sky, estop, clear</td><td></td><td>as the buttons</td></tr>
 <tr><td>imu_level, imu_zero, imu_unlevel</td><td></td><td>store the present position as level; heading = 0; forget the level</td></tr>
 <tr><td>imu_facing</td><td>value: 0, 90, 180, 270</td><td>robot direction of the board's X arrow: front, left, back, right</td></tr>
 <tr><td>cam_set</td><td>values: {setting: value}</td><td>size, fps, quality, autofocus, lens (1 / distance in m), ev, exposure, shutter (1/x s, 0 = automatic), gain (0 = automatic), brightness, contrast, saturation, sharpness, awb</td></tr>
@@ -784,7 +787,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>camera</td><td><code>enabled</code>, <code>width</code> 960, <code>height</code> 540, <code>fps</code> 15, <code>quality</code> 50, <code>lens_position</code> 1.0 (1 / focus distance in m, or "auto"). Settings changed on the page win and live in <code>~/.pxhex/camera.json</code>.</td></tr>
 <tr><td>joint_limits_deg</td><td>global coxa / femur / tibia [min, max]</td></tr>
 <tr><td>joint_limits_by_leg_deg</td><td>per-leg overrides (never wider than global); see section 6</td></tr>
-<tr><td>pose</td><td><code>sleep_deg</code> [0, -85, 80], <code>curl_deg</code> [0, -85, 108], <code>curl_abort_ma</code> 900, <code>curl_abort_err_deg</code> 10, <code>home_height_mm</code> 95, <code>home_radius_mm</code> 162.9075, <code>height_range_mm</code> [50, 110]</td></tr>
+<tr><td>pose</td><td><code>sleep_deg</code> [0, -85, 80], <code>curl_deg</code> [0, -85, 108], <code>sky_deg</code> [0, -85, -45], <code>sky_time_s</code> 4, <code>curl_abort_ma</code> 900, <code>curl_abort_err_deg</code> 10, <code>home_height_mm</code> 95, <code>home_radius_mm</code> 162.9075, <code>height_range_mm</code> [50, 110]</td></tr>
 <tr><td>gait</td><td><code>name</code>, <code>step_height_mm</code> 30, <code>max_stride_mm</code> 60, <code>max_yaw_stride_deg</code> 16, <code>swing_time_s_min/max</code> 0.5/1.0, <code>stride_slew_mm_s</code> 150, <code>yaw_slew_deg_s</code> 100, <code>default_speed</code> 2.0, optional <code>swing_tangent_gain</code> 0.25, <code>swing_profile</code> hermite</td></tr>
 <tr><td>rise</td><td><code>staged</code>, <code>lift_mm</code> 10, <code>up_s</code> 0.9, <code>center_s</code> 0.4, <code>down_s</code> 0.6, <code>push_s</code> 2.0, <code>balance</code> (equalise after standing)</td></tr>
 <tr><td>settle</td><td><code>enabled</code>, <code>lift_mm</code> 22, <code>up_s</code> 0.5, <code>hold_s</code> 0.25, <code>gap_s</code> 0.3</td></tr>
@@ -823,6 +826,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td><code>test_hardware.py</code></td><td>the real servo driver against the emulated bus: packets, CRC, torque rules, error handling</td></tr>
 <tr><td><code>test_gamepad.py</code></td><td>button and axis mapping, learning, disconnects</td></tr>
 <tr><td><code>test_server.py</code></td><td>HTTP/SSE, bad input, concurrency and loop timing</td></tr>
+<tr><td><code>test_sky.py</code></td><td>sky pose: margins, clear of the floor, obstacles, no jumps from legs raised by hand, shutdown</td></tr>
 <tr><td><code>test_telemetry.py</code></td><td>supply readouts and warnings, shutdown command, beeps</td></tr>
 </table>
 
@@ -867,6 +871,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>0.6.0</td><td>Live camera next to the 3D view (own tab on a phone). IMU tab with horizon, roll, pitch and relative heading, display only. Fallback Wi-Fi tool in <code>deploy</code>.</td></tr>
 <tr><td>0.6.1</td><td>Camera settings on the page. Movable bar between the camera and the 3D view. New printed decks: belly clearance 25 mm (was 33), sitting pose (0, -85, 80), IMU X arrow to the robot's right by default.</td></tr>
 <tr><td>0.6.2</td><td>The turn stick on the page now also pitches the body, as its label says, and so does a gamepad plugged into the PC. The Pad tab says when no stick is set for pitch, or why a pitch was refused. Docs: wiring of the Pi, camera and IMU, their part numbers and alternatives, and a table of heights.</td></tr>
+<tr><td>0.6.3</td><td><b>Poses</b> tab with Curl and the new <b>Sky</b> pose (all legs up). <b>Camera Settings</b> tab: nothing covers the picture any more. Stand brings raised legs down gently first.</td></tr>
 </table>
 <p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>
 
