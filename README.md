@@ -65,10 +65,12 @@ The documentation page covers all of this in depth, with equations and a worked 
 | Servo adapter | ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014) |
 | Computer | Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie), Python 3.13 |
 | Body | Printed top deck, bottom tray and camera bracket: files, screws and notes in [`hardware/`](hardware/README.md) |
-| Power | 3S LiPo (2200 mAh in the config) for the servos, and a 5 V, 3 A converter on the same battery for the Pi |
-| Camera | Raspberry Pi Camera Module (optional), through `rpicam-vid` |
+| Power | 3S LiPo (2200 mAh in the config) for the servos, and a 5 V, 3 A converter (SunFounder DC-DC Module, 6.5 to 28 V in) on the same battery for the Pi, wired to its header pins |
+| Camera | Raspberry Pi Camera Module 3 Wide NoIR, SC0875 (optional). For normal daytime colors order the Wide version, SC0874 |
 | IMU | Adafruit BNO085 breakout, 4754 (optional), in UART-RVC mode |
 | Controller | PS4 pad over Bluetooth (optional), or any browser |
+
+Limits, where to buy and alternatives for the converter, camera and IMU are in [section 2.7 of the documentation](https://mikedowney.github.io/HexStrider/pxhex/web/docs.html#parts).
 
 Tested on a Raspberry Pi 4 with Raspberry Pi OS Lite (Trixie), and before that with Ubuntu 20.04. Any Linux computer with a USB port should work in principle. The controller needs only Python 3.7 or newer and no packages.
 
@@ -175,11 +177,27 @@ The last line lets the **Shut down** button sit the robot down and power the Pi 
 
 Pair a PS4 pad with `bluetoothctl` (`scan on`, `pair`, `trust`, `connect`). It appears as `/dev/input/js0`. The defaults: left stick walks and sidesteps, right stick X turns, right stick Y pitches the body, **Share** = Stand, **Options** = enable motion, **Square** = Sit, button 2 = E-STOP. Curl has no button until you assign one. Pads differ, so use the "Set up the pad" buttons on the page. The mapping is saved in `~/.pxhex/gamepad_map.json`.
 
+### Power for the Pi
+
+The Pi runs from its own 5 V converter on the servo battery, wired to the header: 5 V to pins 2 and 4, ground to pins 6 and 14. These pins have no fuse and no protection, so measure the converter's output first and check the polarity twice. Never plug in USB-C while the header is powered. After fast walking on battery, `vcgencmd get_throttled` should say `0x0`.
+
 ### Camera and IMU (optional)
 
-**Camera:** plug it into the CAMERA connector with the power off. On Raspberry Pi OS, `rpicam-hello --list-cameras` should show it. The page finds it by itself.
+Both are powered by the Pi.
 
-**IMU:** bridge the **PS0** jumper on the back of the breakout (leave PS1 open), then connect VIN to pin 17 (3.3 V), GND to pin 30 and SDA to pin 29 (GPIO5). Add `dtoverlay=uart3` under `[all]` in `/boot/firmware/config.txt` and reboot. Do not use the usual serial pins 8 and 10: the sensor sends all the time and can interrupt the boot. Mount it flat, choose its direction in the IMU tab and press **Set level** with the robot level.
+**Camera:** plug the ribbon into the CAMERA connector with the power off. It carries the power too. On Raspberry Pi OS, `rpicam-hello --list-cameras` should show it. The page finds it by itself.
+
+**IMU:** bridge the **PS0** jumper on the back of the breakout (leave PS1 open), then connect:
+
+| IMU | Pi header pin |
+|---|---|
+| VIN | 17 (3.3 V, not 5 V) |
+| GND | 30 |
+| SDA | 29 (GPIO5) |
+
+Add `dtoverlay=uart3` under `[all]` in `/boot/firmware/config.txt` and reboot. Do not use the usual serial pins 8 and 10: the sensor sends all the time and can interrupt the boot. Mount it flat, choose its direction in the IMU tab and press **Set level** with the robot level.
+
+Diagrams, a header pin map and checks are in [section 2.6 of the documentation](https://mikedowney.github.io/HexStrider/pxhex/web/docs.html#wiring).
 
 ### Its own Wi-Fi away from home (optional)
 

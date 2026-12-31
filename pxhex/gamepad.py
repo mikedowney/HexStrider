@@ -376,9 +376,11 @@ class Gamepad(object):
             try:
                 self.robot.command({"type": "pose", "pitch": pitch})
                 self.last_pitch, self.last_pitch_time = pitch, now
-            except CommandError:
+            except CommandError as e:
                 if pitch == 0.0:
                     self.last_pitch = 0.0         # not standing: nothing to level
+                elif self.robot.state == "STANDING":
+                    self.note = "pad: pitch refused (%s)" % e
         for act in actions:                       # estop first if several buttons arrived together
             if act == "estop":
                 actions = ["estop"]

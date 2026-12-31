@@ -209,3 +209,9 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Belly clearance** (`bottom_clearance_mm`) is now 25 mm, for the new one-piece printed bottom, and the sitting pose is 0, -85, 80 (was 0, -86, 86) so that the feet still clear the floor when the body rests on its higher belly. With the older two-plate bottom use 33 and 0, -86, 86.
 - **IMU direction** defaults to the X arrow pointing to the robot's right (`imu.facing_deg` 270), as mounted on the new top deck. A direction set on the page still wins.
 - **Printed parts**: STL and 3MF files of the top deck, bottom tray and camera bracket, with print settings, screws and notes, in `hardware/`.
+
+## 0.6.2 - pitch on the page's stick, wiring docs
+
+- **Fixed:** the right-hand stick on the page is labelled "turn / pitch" but only turned. Up and down now pitch the body by up to 10 degrees (up = nose down) and letting go levels it, as on the gamepad. A gamepad plugged into the PC does the same if the browser knows its layout.
+- **Pad tab**: says when no stick is set for pitch, and why a pitch was refused.
+- **Docs**: new section 2.6 on powering and wiring the Pi, camera and IMU, with a header pin map and checks. New section 2.7 lists the exact converter, camera and IMU, their limits, where to buy them and what to use if they are gone. Section 2.3 has a table of heights with the printed decks; the 25 mm belly clearance was re-checked against the drawings and a recording from the robot.

@@ -618,9 +618,11 @@ function makePad(id, onChange){
   const end=e=>{if(e.pointerId!==active)return;active=null;delete pad.dataset.drag;knob.style.left="31.5%";knob.style.top="31.5%";onChange(0,0)};
   pad.addEventListener("pointerup",end); pad.addEventListener("pointercancel",end); pad.addEventListener("lostpointercapture",end);
 }
-const inp={pad:[0,0],turn:0,keys:new Set(),gp:[0,0,0]};
+const inp={pad:[0,0],turn:0,pitch:0,keys:new Set(),gp:[0,0,0],gpPitch:0};
+// Up on the turn stick = nose down, as on the gamepad. The wide dead band keeps a sideways turn from also tipping the body.
+const PITCH_MAX=10, stickPitch=(y,d)=>Math.abs(y)<=d?0:-Math.sign(y)*(Math.abs(y)-d)/(1-d);
 makePad("padMove",(x,y)=>{inp.pad=[-y,-x]});   // up = forward, left = +y (counter-clockwise side)
-makePad("padTurn",(x,y)=>{inp.turn=-x});
+makePad("padTurn",(x,y)=>{inp.turn=Math.abs(x)<0.12?0:-x; inp.pitch=stickPitch(y,0.25)});
 const KEYS={w:1,s:1,a:1,d:1,q:1,e:1,arrowup:1,arrowdown:1,arrowleft:1,arrowright:1};
 addEventListener("keydown",e=>{
   if(e.target.tagName==="SELECT") return;
@@ -629,8 +631,8 @@ addEventListener("keydown",e=>{
   if(KEYS[k]){ e.preventDefault(); inp.keys.add(k); }
 });
 addEventListener("keyup",e=>inp.keys.delete(e.key.toLowerCase()));
-addEventListener("blur",()=>{inp.keys.clear();inp.pad=[0,0];inp.turn=0});
-document.addEventListener("visibilitychange",()=>{ if(document.hidden){inp.keys.clear();inp.pad=[0,0];inp.turn=0} });
+addEventListener("blur",()=>{inp.keys.clear();inp.pad=[0,0];inp.turn=0;inp.pitch=0});
+document.addEventListener("visibilitychange",()=>{ if(document.hidden){inp.keys.clear();inp.pad=[0,0];inp.turn=0;inp.pitch=0} });
 const dz=v=>Math.abs(v)<0.15?0:v;
 let gpPrev=[], gpLocalMsg="";
 function gpLocal(t){ if(t!==gpLocalMsg){ gpLocalMsg=t; $("gplocal").textContent=t; } }
@@ -640,9 +642,10 @@ function readGamepad(){
   // A 3D mouse (3Dconnexion SpaceNavigator etc.) shows up as a "gamepad" with axes that never rest at zero: ignore it.
   const notPad=id=>/space ?navigator|space ?mouse|space ?pilot|space ?explorer|space ?traveler|3dconnexion|vendor: ?(046d|256f) product: ?c6[0-2][0-9a-f]\b/i.test(id||"");
   let gp=null; for(const p of pads) if(p&&p.connected&&!notPad(p.id)){gp=p;break}
-  if(!gp){ inp.gp=[0,0,0]; gpPrev=[]; gpLocal(""); return; }
+  if(!gp){ inp.gp=[0,0,0]; inp.gpPitch=0; gpPrev=[]; gpLocal(""); return; }
   const ax=gp.axes;
   inp.gp=[-dz(ax[1]||0), -dz(ax[0]||0), ax.length>2?-dz(ax[2]||0):0];
+  inp.gpPitch=gp.mapping==="standard"?stickPitch(ax[3]||0,0.15):0;       // other layouts may have a trigger on axis 3
   const b=gp.buttons.map(x=>x.pressed);
   if(b[8]&&!gpPrev[8]) post({type:"stand"});
   if(b[9]&&!gpPrev[9]) post({type:"arm"});
@@ -674,6 +677,7 @@ function padUI(p){
   let t;
   if(p.connected) t="Pi gamepad: "+p.name+" ("+(p.device||"")+")"+(p.note?"  |  "+p.note:"");
   else t="Pi gamepad: not connected"+(p.error?" ("+p.error+")":"")+". Switch the pad on; it reconnects by itself.";
+  if(p.connected&&p.map&&!p.map.pitch) t+="  |  body pitch has no stick: press \"pitch\" below to set it";
   if($("gpstat").textContent!==t) $("gpstat").textContent=t;
   $("gplearn").style.display=p.connected?"block":"none";
   const mapped={}; for(const k in p.map){ const m=p.map[k]; if(m&&m.axis!==undefined) mapped[m.axis]=k; }
@@ -703,10 +707,17 @@ function currentInput(){
   const m=Math.hypot(x,y); if(m>1){x/=m;y/=m}
   return [x,y,clamp(w,-1,1)];
 }
-let sentZero=true;
+let sentZero=true, sentPitch=0, pitchAt=0;
+function sendPitch(){                                    // only on a change, so it does not fight the Body sliders or the robot's own pad
+  const p=Math.round(clamp(inp.pitch+inp.gpPitch,-1,1)*PITCH_MAX*2)/2, now=performance.now();
+  if(p===sentPitch||now-pitchAt<(sentPitch===null?400:80)) return;
+  sentPitch=p; pitchAt=now;
+  post({type:"pose",pitch:p},true).then(j=>{ if(!j||!j.ok) sentPitch=null; },()=>{ sentPitch=null; });   // refused or lost: try again, above all the return to level
+}
 setInterval(()=>{
   readGamepad();
-  if(!st||(st.state!=="STANDING"&&st.state!=="WALKING")){ sentZero=false; return; }
+  if(!st||(st.state!=="STANDING"&&st.state!=="WALKING")){ sentZero=false; sentPitch=0; return; }
+  sendPitch();
   const [x,y,w]=currentInput(), nz=(x||y||w);
   if(nz||!sentZero){ post({type:"move",x:+x.toFixed(3),y:+y.toFixed(3),w:+w.toFixed(3)},true); sentZero=!nz; }
 },50);

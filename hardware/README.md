@@ -53,7 +53,7 @@ The heads of the lower servo screws sit in recesses 5.6 mm wide and 5 mm deep.
 | IMU | Adafruit 4754, 20.3 x 17.8 mm holes, X arrow to the robot's right |
 | Camera | Camera Module 3, 21 x 12.5 mm holes, tilted 10 degrees down |
 | Servo expansion boards | 33 x 10.5 mm, 2 holes 29 mm apart |
-| 5 V converter board | 44 x 27 mm (62 mm with its USB plug), 37.5 x 20 mm holes |
+| 5 V converter board (SunFounder DC-DC Module) | 44 x 27 mm (62 mm with its USB plug), 37.5 x 20 mm holes |
 | Battery | 110 x 36 x 30 mm, including two hook-and-loop straps up to 22 mm wide |
 
 ## Assembly notes
@@ -71,3 +71,5 @@ The heads of the lower servo screws sit in recesses 5.6 mm wide and 5 mm deep.
 | `geometry.bottom_clearance_mm` | 25 | 33 |
 | `pose.sleep_deg` | [0, -85, 80] | [0, -86, 86] |
 | `imu.facing_deg` | 270 | as mounted |
+
+Part numbers and alternatives for the converter, camera and IMU: [documentation, section 2.7](https://mikedowney.github.io/HexStrider/pxhex/web/docs.html#parts).

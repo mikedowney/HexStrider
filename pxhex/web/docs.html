@@ -48,6 +48,7 @@ ul,ol{padding-left:22px}
 li{margin:3px 0}
 .toc2{columns:2;font-size:14px}
 @media (max-width:900px){nav{display:none}main{padding:16px}.toc2{columns:1}}
+@media (max-width:600px){table{display:block;overflow-x:auto}}
 @media print{nav{display:none}body{background:#fff;color:#000}.box,pre,.eq,figure,th{background:#f4f4f4;color:#000}}
 svg text{font-family:system-ui,sans-serif}
 </style>
@@ -64,6 +65,8 @@ svg text{font-family:system-ui,sans-serif}
   <a class="sub" href="#printed">Printed body parts</a>
   <a class="sub" href="#servos">Servos and wiring</a>
   <a class="sub" href="#compute">Computer, bus, power</a>
+  <a class="sub" href="#wiring">Pi, camera and IMU wiring</a>
+  <a class="sub" href="#parts">Parts and alternatives</a>
   <a href="#frames">3 Coordinate frames</a>
   <a href="#ik">4 Leg kinematics (FK and IK)</a>
   <a class="sub" href="#fk">Forward kinematics</a>
@@ -248,6 +251,16 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td>Camera bracket (<a href="https://github.com/mikedowney/HexStrider/blob/main/hardware/camera_bracket.stl">STL</a>, <a href="https://github.com/mikedowney/HexStrider/blob/main/hardware/camera_bracket.3mf">3MF</a>)</td><td class="n">46 &times; 17.6 &times; 15</td><td class="n">4 g</td><td>4 / 25 %</td><td>Camera Module 3, tilted 10&deg; down</td></tr>
 </table>
 <p>All print in PLA at 0.2 mm layers with no supports. The decks are 34 mm apart (the servo height), and pads on both fill the servos' screw pockets. The belly is 25 mm below the hip plane (<code>bottom_clearance_mm</code>); with the original plates it was 33 mm.</p>
+<p><b>Heights with these parts.</b> The software measures height at the hip plane, half way up the coxa servos. Everything else follows from it:</p>
+<table>
+<tr><th>Level</th><th>From the hip plane</th><th>Above the floor, sitting</th><th>Above the floor, standing at 95 mm</th></tr>
+<tr><td>Top of the top deck</td><td class="n">+20 mm</td><td class="n">45 mm</td><td class="n">115 mm</td></tr>
+<tr><td>Top of the servo cases</td><td class="n">+17 mm</td><td class="n">42 mm</td><td class="n">112 mm</td></tr>
+<tr><td>Hip plane</td><td class="n">0</td><td class="n">25 mm</td><td class="n">95 mm</td></tr>
+<tr><td>Bottom of the servo cases</td><td class="n">-17 mm</td><td class="n">8 mm</td><td class="n">78 mm</td></tr>
+<tr><td>Belly (underside of the tray)</td><td class="n">-25 mm</td><td class="n">0</td><td class="n">70 mm</td></tr>
+</table>
+<p>The original plates left 62 mm under the belly at 95 mm. At the lowest height setting, 50 mm, 25 mm remains when level and at least 15 mm at any allowed tilt. A recording on the real robot agrees with this: sitting, the servos reported the feet on average 24.3 mm below the hip plane, and standing at 95 mm they reported 93.1 mm, because the servos give a little under load.</p>
 <div class="box warn"><b>Not load-tested.</b> The strength figures behind these parts are simulation estimates, and they are fitted to one robot. The tray holds a lithium battery: read the battery notes in the <code>hardware</code> folder, and have someone qualified check the design and the wiring before you rely on it.</div>
 
 <h3 id="servos">2.4 Servos and wiring</h3>
@@ -265,12 +278,149 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td>Computer</td><td>Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie, kernel 6.18), Python 3.13. Until 2026-12-29 it ran Ubuntu 20.04, which cannot use the Pi Camera Module 3. Web page on port 8080.</td></tr>
 <tr><td>Servo bus adapter</td><td>ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014). The rule in <code>deploy/99-hexstrider.rules</code> makes it <code>/dev/ttyDXL</code> (a link to <code>ttyUSB0</code>). The FTDI latency timer must be 1 ms; the page warns if it is not.</td></tr>
 <tr><td>Servo power</td><td>3-cell LiPo, 2200 mAh (config). A fresh pack is 12.6 V; warnings at 10.0 V low and 12.8 V high, 8 A current. The charge estimate in the graph header assumes this pack.</td></tr>
-<tr><td>Pi power</td><td>A 5 V, 3 A converter on the same battery (6.5 to 28 V in). It must not run short of input: on a current-limited bench supply, fast walking pulled the input below 6.5 V and the Pi logged under-voltage. Use the battery for fast walking.</td></tr>
+<tr><td>Pi power</td><td>A 5 V, 3 A converter on the same battery, wired to the Pi's 5 V header pins. Pins, checks and the camera and IMU wiring are in <a href="#wiring">section 2.6</a>.</td></tr>
 <tr><td>Gamepad</td><td>PS4 controller ("Wireless Controller", 054c:09cc) paired and trusted over the Pi's Bluetooth; read from <code>/dev/input/js0</code>.</td></tr>
 <tr><td>Network</td><td>Wi-Fi (wlan0) and Ethernet. The web UI has <b>no password</b>: keep the robot on a trusted network.</td></tr>
 <tr><td>Storage</td><td>NAS share mounted at <code>/mnt/HexapodShare</code> (<code>release</code> for updates, <code>results</code> for recordings and reports).</td></tr>
 <tr><td>Indicator</td><td>The Pi's green ACT LED pulses in a heartbeat pattern while pxhex runs (installed by <code>led_setup.sh</code>). A beep plays on the 3.5 mm jack when ready if a speaker is connected.</td></tr>
 </table>
+
+<h3 id="wiring">2.6 Power and wiring of the Pi, camera and IMU</h3>
+<figure><svg viewBox="0 0 820 330" width="820" role="img" aria-label="power and signal wiring of the robot">
+<g text-anchor="middle"><rect x="10" y="110" width="120" height="64" rx="8" fill="#222934" stroke="#f5a524"/><text x="70.0" y="130" fill="#e6e9ee" font-size="13">3S LiPo</text><text x="70.0" y="146" fill="#8b96a5" font-size="11">11.1 V nominal</text><text x="70.0" y="162" fill="#8b96a5" font-size="11">12.6 V full</text><rect x="210" y="20" width="150" height="64" rx="8" fill="#222934" stroke="#2e3744"/><text x="285.0" y="48" fill="#e6e9ee" font-size="13">Power hub board</text><text x="285.0" y="64" fill="#8b96a5" font-size="11">battery voltage</text><rect x="210" y="200" width="150" height="64" rx="8" fill="#222934" stroke="#2e3744"/><text x="285.0" y="220" fill="#e6e9ee" font-size="13">5 V converter</text><text x="285.0" y="236" fill="#8b96a5" font-size="11">in 6.5 - 28 V</text><text x="285.0" y="252" fill="#8b96a5" font-size="11">out 5 V, 3 A</text><rect x="660" y="20" width="150" height="64" rx="8" fill="#222934" stroke="#f5a524"/><text x="735.0" y="48" fill="#e6e9ee" font-size="13">18 servos</text><text x="735.0" y="64" fill="#8b96a5" font-size="11">battery voltage</text><rect x="440" y="170" width="150" height="124" rx="8" fill="#222934" stroke="#4c9eff"/><text x="515.0" y="220" fill="#e6e9ee" font-size="13">Raspberry Pi 4</text><text x="515.0" y="236" fill="#8b96a5" font-size="11">5 V in: pins 2 + 4</text><text x="515.0" y="252" fill="#8b96a5" font-size="11">ground: pins 6 + 14</text><rect x="660" y="120" width="150" height="48" rx="8" fill="#222934" stroke="#2e3744"/><text x="735.0" y="140" fill="#e6e9ee" font-size="13">U2D2</text><text x="735.0" y="156" fill="#8b96a5" font-size="11">powered by USB</text><rect x="660" y="188" width="150" height="48" rx="8" fill="#222934" stroke="#2e3744"/><text x="735.0" y="208" fill="#e6e9ee" font-size="13">Camera</text><text x="735.0" y="224" fill="#8b96a5" font-size="11">3.3 V from the ribbon</text><rect x="660" y="256" width="150" height="48" rx="8" fill="#222934" stroke="#2e3744"/><text x="735.0" y="276" fill="#e6e9ee" font-size="13">IMU (BNO085)</text><text x="735.0" y="292" fill="#8b96a5" font-size="11">3.3 V from pin 17</text></g>
+<g fill="none" stroke-width="2.5"><path stroke="#ef4b5b" d="M130,132 H170 V52 H210"/><path stroke="#ef4b5b" d="M130,152 H170 V232 H210"/><path stroke="#ef4b5b" d="M360,42 H660"/><path stroke="#3ecf8e" d="M360,232 H440"/><path stroke="#4c9eff" d="M590,190 H625 V144 H660"/><path stroke="#4c9eff" d="M590,212 H660"/><path stroke="#4c9eff" d="M590,270 H625 V280 H660"/><path stroke="#4c9eff" stroke-dasharray="5 4" d="M735,120 V104 H285 V84"/></g>
+<g font-size="11" fill="#8b96a5"><text x="510" y="35" text-anchor="middle">servo cables: power and data</text><text x="400" y="222" text-anchor="middle">5 V</text><text x="510" y="98" text-anchor="middle">servo data (TTL)</text><text x="630" y="137" text-anchor="end">USB</text><text x="10" y="320">red: battery voltage &#160; green: 5 V &#160; blue: USB, ribbon, 3.3 V and data. Ground wires are not drawn: every red, green and blue supply needs one.</text></g></svg><figcaption>What powers what. The servos run on battery voltage. The Pi has its own 5 V converter, and the camera, the IMU and the U2D2 take their power from the Pi.</figcaption></figure>
+<p>Part numbers, limits, where to buy and alternatives are in <a href="#parts">section 2.7</a>.</p>
+<div class="box warn"><b>Before you wire it.</b> The Pi's 5 V header pins go straight to its supply rail, with no fuse and no protection against reversed or excessive voltage. Disconnect the battery first, check every wire twice, and measure the converter's output with a meter before the Pi is connected. Have someone qualified check the wiring before you rely on it.</div>
+
+<h4>Raspberry Pi: 5 V through the header</h4>
+<table>
+<tr><th>Converter output</th><th>Pi header pin</th></tr>
+<tr><td>5 V, first wire</td><td class="n">2</td></tr>
+<tr><td>5 V, second wire</td><td class="n">4</td></tr>
+<tr><td>Ground, first wire</td><td class="n">6</td></tr>
+<tr><td>Ground, second wire</td><td class="n">14</td></tr>
+</table>
+<ul>
+<li><b>Why not USB-C:</b> with a USB-C cable from the converter, the robot froze several times while walking on battery and needed a power cycle. With the four wires it has walked for several minutes with no freeze and no under-voltage warning. The cable is the likely cause, not a proven one.</li>
+<li><b>Two wires each way</b> share the current and halve the voltage lost in the wiring. Keep them short, and use connectors that grip.</li>
+<li><b>One supply at a time.</b> Never plug in USB-C while the header is powered: the two supplies would be tied together. For bench work on a USB-C charger, disconnect the four wires.</li>
+<li><b>Voltage:</b> aim for 5.0 to 5.2 V at the Pi while it is working. The Pi reports under-voltage at about 4.6 V.</li>
+<li><b>Current:</b> on this robot the Pi drew about 4 W (0.8 A) running and up to 7 W (1.4 A) while booting, measured before the camera and the IMU were added. A 3 A converter leaves room for them, but not for power-hungry USB devices.</li>
+<li><b>Input:</b> the converter needs at least 6.5 V. A 3S battery stays far above that. A current-limited bench supply does not when all the legs move.</li>
+</ul>
+<figure><svg viewBox="0 0 560 400" width="560" role="img" aria-label="which pins of the Pi header are used">
+<g font-size="11"><circle cx="262" cy="16" r="7.5" fill="#1a1f27" stroke="#3a4352"/><text x="248" y="20" text-anchor="end" fill="#8b96a5">pin 1</text><circle cx="286" cy="16" r="7.5" fill="#3ecf8e" stroke="#3a4352"/><text x="300" y="20" text-anchor="start" fill="#e6e9ee">pin 2: 5 V in</text><circle cx="262" cy="35" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="35" r="7.5" fill="#3ecf8e" stroke="#3a4352"/><text x="300" y="39" text-anchor="start" fill="#e6e9ee">pin 4: 5 V in</text><circle cx="262" cy="54" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="54" r="7.5" fill="#8b96a5" stroke="#3a4352"/><text x="300" y="58" text-anchor="start" fill="#e6e9ee">pin 6: ground (5 V converter)</text><circle cx="262" cy="73" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="73" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="92" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="92" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="111" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="111" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="130" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="130" r="7.5" fill="#8b96a5" stroke="#3a4352"/><text x="300" y="134" text-anchor="start" fill="#e6e9ee">pin 14: ground (5 V converter)</text><circle cx="262" cy="149" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="149" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="168" r="7.5" fill="#ef4b5b" stroke="#3a4352"/><text x="248" y="172" text-anchor="end" fill="#e6e9ee">pin 17: 3.3 V out to IMU VIN</text><circle cx="286" cy="168" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="187" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="187" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="206" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="206" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="225" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="225" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="244" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="244" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="263" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="263" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="282" r="7.5" fill="#4c9eff" stroke="#3a4352"/><text x="248" y="286" text-anchor="end" fill="#e6e9ee">pin 29: GPIO5: IMU SDA (data)</text><circle cx="286" cy="282" r="7.5" fill="#8b96a5" stroke="#3a4352"/><text x="300" y="286" text-anchor="start" fill="#e6e9ee">pin 30: ground to IMU GND</text><circle cx="262" cy="301" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="301" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="320" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="320" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="339" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="339" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="358" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="358" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="262" cy="377" r="7.5" fill="#1a1f27" stroke="#3a4352"/><circle cx="286" cy="377" r="7.5" fill="#1a1f27" stroke="#3a4352"/><text x="300" y="381" text-anchor="start" fill="#8b96a5">pin 40</text></g></svg><figcaption>The 40-pin header, with pin 1 at the top left. The end with pins 1 and 2 is next to the microSD card, and the even-numbered pins are along the edge of the board.</figcaption></figure>
+
+<h4>Camera</h4>
+<ul>
+<li><b>No power wires.</b> The camera gets 3.3 V and sends its picture through the ribbon. Allow roughly 0.3 A at 5 V for it in the converter's budget. That is an estimate, not a measurement on this robot.</li>
+<li><b>Connector:</b> the one marked CAMERA, between the HDMI and audio sockets. The one marked DISPLAY has the same shape and does not work. On a Pi 4 the ribbon's bare contacts face the HDMI sockets.</li>
+<li><b>Only with the power off.</b> Lift the latch, push the ribbon in straight, press the latch down. A crooked ribbon can short the 3.3 V supply.</li>
+<li><b>Ribbon route</b> (150 mm): over the USB jacks, down through the slot in the top deck, and a loose U-turn below the camera.</li>
+<li><b>When it uses power:</b> the software runs the camera only while someone is watching the picture. <code>stop</code> on the page turns it off for you.</li>
+<li><b>Check:</b> <code>rpicam-hello --list-cameras</code> should list <code>imx708</code>.</li>
+</ul>
+
+<h4>IMU (Adafruit BNO085, product 4754)</h4>
+<table>
+<tr><th>IMU pin</th><th>Pi header pin</th><th>Purpose</th></tr>
+<tr><td>VIN</td><td class="n">17</td><td>3.3 V</td></tr>
+<tr><td>GND</td><td class="n">30</td><td>ground</td></tr>
+<tr><td>SDA</td><td class="n">29 (GPIO5)</td><td>data from the sensor to the Pi (uart3 receive)</td></tr>
+<tr><td>all others</td><td class="n">-</td><td>not connected</td></tr>
+</table>
+<ul>
+<li><b>Jumper:</b> bridge <b>PS0</b> on the back and leave PS1 open. This selects UART-RVC mode: the sensor sends its angles 100 times a second by itself.</li>
+<li><b>Use 3.3 V, not 5 V.</b> The board accepts 3 to 5 V, but its signals follow VIN, and the Pi's pins must never see more than 3.3 V.</li>
+<li><b>Power:</b> it needs very little, far less than the camera.</li>
+<li><b>Port:</b> add <code>dtoverlay=uart3</code> under <code>[all]</code> in <code>/boot/firmware/config.txt</code> and reboot. Do not use pins 8 and 10 (the usual serial port): the sensor never stops sending and can interrupt the boot.</li>
+<li><b>Direction:</b> flat, parts side up. The X arrow points to the robot's right on the printed deck. Then press <b>Set level</b> in the IMU tab with the robot level.</li>
+<li><b>Check:</b> the green light on the board is on, and the IMU tab shows about 100 readings a second.</li>
+</ul>
+
+<h4>Checking the supply</h4>
+<p>Run this on the Pi after some fast walking on battery:</p>
+<pre>vcgencmd get_throttled; sudo dmesg -T | grep -i voltage</pre>
+<table>
+<tr><th>Result</th><th>Meaning</th></tr>
+<tr><td><code>throttled=0x0</code>, no other lines</td><td>no supply problem since the Pi started</td></tr>
+<tr><td><code>0x50000</code></td><td>the voltage was too low at some time since the start, but is fine now</td></tr>
+<tr><td><code>0x50005</code></td><td>the voltage is too low now</td></tr>
+</table>
+<p>If it is not <code>0x0</code> on a charged battery, look at the plugs and wire lengths first, then at the converter. A 5 V, 5 A converter gives more margin.</p>
+
+<h3 id="parts">2.7 Buying the converter, camera and IMU</h3>
+<p>These are the exact parts on the author's robot, why they suit it, and what to look for if they are no longer sold. Prices are US list prices seen in late 2026 and will change. Alternatives marked <i>untested</i> should work on paper but have not been tried on this robot.</p>
+
+<h4>5 V converter for the Pi</h4>
+<table>
+<tr><th>Fitted part</th><th>SunFounder "DC-DC Module"</th></tr>
+<tr><td>Markings</td><td>"DC-DC Module" and <code>02601V10</code> on the board edge. That is a board number, not an order number.</td></tr>
+<tr><td>Input</td><td>6.5 to 28 V DC (printed on the board)</td></tr>
+<tr><td>Output</td><td>5 V, 3 A maximum, 15 W (printed on the board)</td></tr>
+<tr><td>Connections</td><td>two solder pads for the input; a USB-A socket and a 2 &times; 4 pin header for the output. The robot uses the header.</td></tr>
+<tr><td>Size</td><td>44 &times; 27 mm, holes for M2.5 screws 37.5 &times; 20 mm apart (measured)</td></tr>
+<tr><td>Regulator chip, efficiency, protection</td><td>not known: no data sheet was found. Assume it has <b>no</b> protection against reversed input.</td></tr>
+<tr><td>Where to buy</td><td>no separate listing was found. SunFounder's similar <a href="https://www.sunfounder.com/step-down-dc-dc-converter-module-for-arduino.html">LM2596 step-down module</a> is a different board with a lower input limit (12 V on its product page), so <b>do not</b> use it on a 3S battery, which reaches 12.6 V.</td></tr>
+</table>
+<p><b>Why it suits the robot:</b> its input range covers a 3S battery from full (12.6 V) to empty (about 9 V) with room to spare, 3 A covers the Pi with its camera and IMU, and it fits under the rear of the body. Its weak points are the missing data sheet and the small margin if you add USB devices.</p>
+<p><b>What to look for in a replacement:</b></p>
+<ul>
+<li>input range of at least 8 to 15 V, better up to 20 V or more</li>
+<li>a <b>fixed</b> 5.0 to 5.2 V output. An adjustable one can be knocked out of setting and destroy the Pi.</li>
+<li>at least 3 A continuous without a fan. 5 A is the better choice for a new build.</li>
+<li>protection against reversed input, short circuits and overheating</li>
+</ul>
+<table>
+<tr><th>Alternative</th><th>Input</th><th>Output</th><th>Notes</th></tr>
+<tr><td><b>First choice:</b> <a href="https://www.pololu.com/product/4091">Pololu D36V50F5, item 4091</a>, about $45</td><td>5.5 - 50 V</td><td>5 V, 5.5 A typical</td><td>25.4 &times; 25.4 mm. Protected against reversed input, short circuit and overheating, with full documentation. Solder thick wires straight to it: its header pins are rated for 3 A each. <i>Untested.</i></td></tr>
+<tr><td><b>Lower cost:</b> <a href="https://www.sparkfun.com/buck-converter-8-20v-to-5v-3a.html">SparkFun COM-18375</a>, about $12.50</td><td>8 - 20 V</td><td>5 V &plusmn;1 %, 3 A</td><td>Suits a 3S or 4S battery, not 2S. <i>Untested.</i></td></tr>
+<tr><td><b>Not recommended:</b> <a href="https://www.adafruit.com/product/1385">Adafruit 1385 UBEC</a></td><td>6 - 16 V</td><td>5 V, 3 A</td><td>One <a href="https://thepihut.com/products/ubec-dc-dc-step-down-buck-converter-5v-3a-output">reseller</a> measured up to 5.35 V and advises against using it with a Raspberry Pi.</td></tr>
+</table>
+<p>None of these has the hole pattern of the printed tray. Fix a replacement on an insulating plate, with nothing metal touching its underside and some air around it. At full load any of them draws about 1.5 to 2 A from the battery, so a 3 A fuse in the converter's input lead is a sensible size.</p>
+
+<h4>Camera</h4>
+<table>
+<tr><th>Fitted part</th><th>Raspberry Pi Camera Module 3 Wide NoIR, part number <b>SC0875</b></th></tr>
+<tr><td>Sensor</td><td>Sony IMX708, 11.9 megapixels (4608 &times; 2592), powered autofocus from 5 cm</td></tr>
+<tr><td>Lens</td><td>2.75 mm, f/2.2. View: 102&deg; across, 67&deg; up and down, 120&deg; diagonal</td></tr>
+<tr><td>Supply</td><td>3.3 V from the ribbon. No published current figure was found; allow 0.3 A at 5 V.</td></tr>
+<tr><td>Size</td><td>25 &times; 24 &times; 12.4 mm, 4 g, holes for M2 screws 21 &times; 12.5 mm apart</td></tr>
+<tr><td>Cable</td><td>150 mm, 15 contacts at 1.0 mm pitch on both ends, for a Pi 4. A Pi 5 has a smaller 22-contact socket and needs a Standard-Mini cable.</td></tr>
+<tr><td>Where to buy</td><td>any <a href="https://www.raspberrypi.com/products/camera-module-3/">Raspberry Pi reseller</a>, for example <a href="https://www.sparkfun.com/raspberry-pi-camera-module-3-noir-wide-angle.html">SparkFun SEN-21735</a>, about $45</td></tr>
+<tr><td>Availability</td><td>Raspberry Pi says Camera Module 3 stays in production until at least January 2030</td></tr>
+</table>
+<p><b>Why it suits the robot:</b> the wide view shows the ground in front and the way ahead at the same time, the focus can be set from the page, and Raspberry Pi's own <code>rpicam-vid</code> drives it with no extra software.</p>
+<p><b>NoIR or not?</b> NoIR means the infrared filter is left out. It sees in the dark with an infrared lamp, but daylight colors come out wrong, often pink or purple. <b>For normal daytime use, order the standard Wide version, SC0874.</b> It fits the same bracket and needs no change.</p>
+<table>
+<tr><th>Alternative</th><th>View (across &times; up/down)</th><th>Notes</th></tr>
+<tr><td><b>First choice:</b> Camera Module 3 Wide, <b>SC0874</b> (<a href="https://www.adafruit.com/product/5658">Adafruit 5658</a>, about $38.50)</td><td>102&deg; &times; 67&deg;</td><td>Same camera with normal colors.</td></tr>
+<tr><td>Camera Module 3, SC0872 or SC1223; NoIR SC0873. About $25</td><td>66&deg; &times; 41&deg;</td><td>Same bracket and software, narrower view. Newer stock may carry the second number. <i>Untested.</i></td></tr>
+<tr><td>Camera Module 2</td><td>62&deg; &times; 49&deg;</td><td>Same board size and holes. No powered focus, so the page's focus setting does nothing. <i>Untested.</i></td></tr>
+<tr><td>USB webcam</td><td>-</td><td>Does not work without changing <code>pxhex/camera.py</code>.</td></tr>
+</table>
+<p>Any future camera that <code>rpicam-hello --list-cameras</code> shows should work. If its board is not 25 &times; 24 mm, the bracket has to change.</p>
+
+<h4>IMU</h4>
+<table>
+<tr><th>Fitted part</th><th>Adafruit 9-DOF Orientation IMU Fusion Breakout - BNO085, product <b>4754</b></th></tr>
+<tr><td>Sensor chip</td><td>CEVA BNO085: accelerometer, gyroscope, magnetometer and a small processor that works out the angles</td></tr>
+<tr><td>Supply</td><td>3 to 5 V on VIN, through the board's own regulator. This robot uses 3.3 V. The bare chip allows 3.6 V at most.</td></tr>
+<tr><td>Current</td><td>small, in the range of milliamps. The Pi's 3.3 V pin supplies it easily.</td></tr>
+<tr><td>Data used here</td><td>UART-RVC mode: 100 readings a second at 115200 baud, over one wire</td></tr>
+<tr><td>Size</td><td>25.6 &times; 22.7 &times; 4.6 mm, 2.5 g, holes 20.3 &times; 17.8 mm apart</td></tr>
+<tr><td>Where to buy</td><td><a href="https://www.adafruit.com/product/4754">Adafruit 4754</a>, about $29.50, and its resellers. You also need three jumper wires, or a STEMMA QT cable to loose sockets, and a dab of solder for the PS0 jumper.</td></tr>
+</table>
+<p><b>Why it suits the robot:</b> the chip does the hard mathematics itself and simply sends finished angles, so the Pi needs one input pin and no library. In this mode it does not use the magnetometer, so the servos' magnets and currents cannot disturb the heading. The price is that the heading is only relative and drifts slowly.</p>
+<table>
+<tr><th>Alternative</th><th>Supply</th><th>Notes</th></tr>
+<tr><td><b>First choice:</b> <a href="https://www.sparkfun.com/products/22857">SparkFun VR IMU BNO086, SEN-22857</a>, about $35</td><td>2.4 - 3.6 V <b>only</b></td><td>Newer version of the same chip with the same UART-RVC mode, chosen with its own PS0 jumper. 25.4 &times; 30.5 mm, so the IMU posts on the top deck do not match. No regulator: never give it 5 V. <i>Untested.</i></td></tr>
+<tr><td>Any other BNO085 or BNO086 board</td><td>see its data</td><td>It must bring out the PS0 and PS1 mode pins. <i>Untested.</i></td></tr>
+<tr><td>BNO080 boards</td><td>-</td><td>The older chip, discontinued by CEVA. Fine if you already own one, but do not buy it new. <i>Untested.</i></td></tr>
+<tr><td>BNO055, MPU-6050, ICM-20948 and others</td><td>-</td><td>They speak a different language. <code>pxhex/imu.py</code> would have to be rewritten.</td></tr>
+</table>
+<p>The robot walks without a camera or an IMU. The page then simply shows no picture or no angles.</p>
 
 <!-- ======================================================== 3 -->
 <h2 id="frames">3 Coordinate frames</h2>
@@ -361,7 +511,7 @@ cos&theta;3' = (21125 - 3825.0 - 17125.0) / (2&middot;61.847&middot;130.863) = 0
 <table>
 <tr><th>Pose command</th><th>Range</th><th>Effect</th></tr>
 <tr><td>height</td><td>50 - 110 mm</td><td>hip plane height z</td></tr>
-<tr><td>roll / pitch</td><td>&plusmn;15&deg;</td><td>tilt the body about x / y while the feet stay put (the pad's right stick pitches &plusmn;10&deg;)</td></tr>
+<tr><td>roll / pitch</td><td>&plusmn;15&deg;</td><td>tilt the body about x / y while the feet stay put (the right stick, on the pad or on the page, pitches &plusmn;10&deg;)</td></tr>
 <tr><td>yaw</td><td>&plusmn;20&deg;</td><td>twist the body about z</td></tr>
 <tr><td>shift x / y</td><td>&plusmn;40 mm</td><td>move the body over the feet</td></tr>
 </table>
@@ -526,7 +676,7 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <li><b>MOTION LOCKED bar</b> (real robot): nothing can stand until <b>YES - enable motion</b> is pressed (or Options on the pad).</li>
 <li><b>Left side:</b> the 3D view (drag to rotate, wheel to zoom) and the supply voltage/current graph with battery estimate. The page fits one screen with no scrolling.</li>
 <li><b>Camera:</b> beside or above the 3D view, whichever gives the larger picture. Drag the bar between them to resize both (double-click for equal halves; remembered by the browser). <b>settings</b> opens the focus, frame rate, size, exposure, shutter, gain and color controls, <b>flip</b> turns the picture upside down (all remembered), <b>stop</b> hides it. A new setting restarts the camera, which takes about a second. <code>pxhex/camera.py</code> runs <code>rpicam-vid</code> at low priority and passes its JPEG frames on, newest first, so a slow link skips frames instead of lagging. The camera runs only while someone is watching.</li>
-<li><b>Right side:</b> the two touch joysticks (move; turn/pitch) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-7: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims), <b>2 Top</b> (top view), <b>3 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>4 Pad</b> (gamepad status and set-up buttons), <b>5 Status</b> (telemetry), <b>6 Log</b> (the event log, newest first, with a Copy button), <b>7 IMU</b> (artificial horizon, roll, pitch, heading, Set level, Zero heading, which way the board faces, and an option to tilt the 3D robot). The last tab used is remembered.</li>
+<li><b>Right side:</b> the two touch joysticks (move; turn and pitch, where up tips the nose down by up to 10&deg; and letting go levels it) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-7: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims), <b>2 Top</b> (top view), <b>3 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>4 Pad</b> (gamepad status and set-up buttons), <b>5 Status</b> (telemetry), <b>6 Log</b> (the event log, newest first, with a Copy button), <b>7 IMU</b> (artificial horizon, roll, pitch, heading, Set level, Zero heading, which way the board faces, and an option to tilt the 3D robot). The last tab used is remembered.</li>
 <li><b>Phone:</b> on a touch screen under about 520 px the page switches layout. Portrait: joysticks on top, a Stand/Sit/Curl row in the header, the tabs below (with extra <b>Camera</b>, <b>3D</b> and <b>Power</b> tabs), and a full-width E-STOP bar at the bottom. Landscape: joysticks at the edges, E-STOP in the top bar. The 3D view rotates with one finger and pinch-zooms with two.</li>
 <li><b>Recorder:</b> record up to 2 min at 50 Hz and save <code>walk_record.csv</code> (to the NAS <code>results</code> folder if mounted): time, dt, state, stride, phase, volts, amps, commanded/measured angle and current of every joint.</li>
 </ul>
@@ -550,7 +700,7 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <tr><td>Button 2</td><td>E-STOP</td></tr>
 <tr><td>(not assigned)</td><td>Curl: pick a button in the Pad tab if you want one</td></tr>
 </table>
-<p>The deadzone is 0.12 and the pad is sampled at 30 Hz. The L2 trigger (axis 2) rests at -1 and is ignored. The mapping can be changed from the pad panel (click a function, then move the stick or press the button) and is saved in <code>~/.pxhex/gamepad_map.json</code>, which overrides the defaults above. If the pad drops out, a stop command is sent at once, and it reconnects by itself. A pad plugged into the <i>PC</i> is read by the browser instead (a 3D mouse is deliberately ignored).</p>
+<p>The deadzone is 0.12 and the pad is sampled at 30 Hz. The L2 trigger (axis 2) rests at -1 and is ignored. The mapping can be changed from the pad panel (click a function, then move the stick or press the button) and is saved in <code>~/.pxhex/gamepad_map.json</code>, which overrides the defaults above. If the pad drops out, a stop command is sent at once, and it reconnects by itself. If pitch does nothing, look at the Pad tab: it says so when no stick is set for it. A pad plugged into the <i>PC</i> is read by the browser instead (a 3D mouse is deliberately ignored). It pitches the body too if the browser knows its layout.</p>
 <h3>11.4 HTTP API</h3>
 <table>
 <tr><th>Request</th><th>Purpose</th></tr>
@@ -716,6 +866,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>0.5.19</td><td>New <b>Curl</b> pose and button for a robot that is off the floor. Fixed: standing up with the legs folded past the walking limits no longer snaps the tibias to the limit; they unfold slowly first.</td></tr>
 <tr><td>0.6.0</td><td>Live camera next to the 3D view (own tab on a phone). IMU tab with horizon, roll, pitch and relative heading, display only. Fallback Wi-Fi tool in <code>deploy</code>.</td></tr>
 <tr><td>0.6.1</td><td>Camera settings on the page. Movable bar between the camera and the 3D view. New printed decks: belly clearance 25 mm (was 33), sitting pose (0, -85, 80), IMU X arrow to the robot's right by default.</td></tr>
+<tr><td>0.6.2</td><td>The turn stick on the page now also pitches the body, as its label says, and so does a gamepad plugged into the PC. The Pad tab says when no stick is set for pitch, or why a pitch was refused. Docs: wiring of the Pi, camera and IMU, their part numbers and alternatives, and a table of heights.</td></tr>
 </table>
 <p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>
 
