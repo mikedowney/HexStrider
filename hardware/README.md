@@ -1,0 +1,73 @@
+# Printed body parts
+
+Three printed parts that replace the original body plates of a PhantomX MK-IV style hexapod with XL430-W250 servos. They hold a Raspberry Pi 4, the U2D2 power hub, a BNO085 IMU, a Camera Module 3, two servo expansion boards, a 5 V converter and a 3S battery. The leg mounting holes are in the original places.
+
+![The assembled body, without legs](assembly.png)
+
+| Part | Files | Size (mm) | PLA | Walls | Infill |
+|---|---|---|---|---|---|
+| Top deck | [STL](top_deck.stl) · [3MF](top_deck.3mf) | 228 x 142 x 15.4 | about 63 g | 3 | 10 % |
+| Bottom tray | [STL](bottom_tray.stl) · [3MF](bottom_tray.3mf) | 233 x 146 x 20 | about 76 g | 3 | 10 % |
+| Camera bracket | [STL](camera_bracket.stl) · [3MF](camera_bracket.3mf) | 46 x 17.6 x 15 | about 4 g | 4 | 25 % |
+
+Print in PLA with 0.2 mm layers and **no supports**, lying as the files lie. The bed must be at least 235 mm wide. The 3MF files carry the wall and infill settings; check that your slicer kept them. An STL always follows the slicer. PLA softens at about 55 to 60 °C, so keep the robot out of a hot car.
+
+The shell and the legs are not included.
+
+## Before you use them
+
+These parts were designed for one robot and are fitted to it. The strength figures behind them are simulation estimates, not load tests. Have someone qualified check the design, especially the battery wiring, before you rely on it.
+
+The tray holds a lithium battery:
+
+- The battery comes out only after the decks are unscrewed. Inspect it after any drop or hard knock, and stop using it if it is swollen, dented or warm.
+- Charge it only with a balance charger, on a surface that cannot burn, unplugged from the robot, and stay with it.
+- Keep the battery leads away from the underside of the 5 V converter board. Its solder tails are sharp and could wear through the insulation. Trim them and put a stiff insulating sheet, about 1 mm, under the board.
+- There is no fuse in this design. An inline fuse right behind the battery plug is a good idea.
+
+## Screws
+
+The posts have pilot holes: the screws cut their own thread in the plastic. Drive them slowly and stop when snug.
+
+| Where | Quantity | Screw |
+|---|---|---|
+| Raspberry Pi | 4 | M2.5 x 8 |
+| IMU | 4 | M2.5 x 8 |
+| U2D2 power hub board | 4 | M3 x 8 |
+| 5 V converter board | 4 | M2.5 x 8 |
+| Servo expansion boards | 4 | M2 x 6 |
+| Camera | 4 | M2 x 6 |
+| Camera bracket, from above | 2 | M3 x 10 (not longer) |
+| Top deck and tray to the servos | 24 | the M2.5 screws of the original 3 mm plates. A longer screw can bottom out inside the servo |
+
+The heads of the lower servo screws sit in recesses 5.6 mm wide and 5 mm deep.
+
+## What fits where
+
+| Item | Size it was made for |
+|---|---|
+| Servo pockets | XL430-W250: case 28.5 mm wide, screw pockets 2.65 mm deep with 15.5 mm between them |
+| Gap between the decks | 34 mm, the height of the servo |
+| Pi | 58 x 49 mm holes, 10 mm posts |
+| Power hub board (48 x 57 mm) | 28.5 x 42 mm holes, 8.5 mm posts |
+| IMU | Adafruit 4754, 20.3 x 17.8 mm holes, X arrow to the robot's right |
+| Camera | Camera Module 3, 21 x 12.5 mm holes, tilted 10 degrees down |
+| Servo expansion boards | 33 x 10.5 mm, 2 holes 29 mm apart |
+| 5 V converter board | 44 x 27 mm (62 mm with its USB plug), 37.5 x 20 mm holes |
+| Battery | 110 x 36 x 30 mm, including two hook-and-loop straps up to 22 mm wide |
+
+## Assembly notes
+
+- **Camera ribbon (150 mm):** over the USB jacks, down through the slot in the top deck, a loose U-turn below the camera and up into its connector. The lens then faces forward and the picture is upright. Keep it low over the jacks if you use a shell.
+- **Battery leads:** both plugs come out at the rear under the converter board. Cable ties through the slots behind the battery take the pull.
+- **Servos:** bring the cables up through the openings first, seat the pads in all six servos, start all the screws, then tighten them evenly.
+
+## Software settings
+
+`config.json` is set for these parts since version 0.6.1. With the original two bottom plates, change them back:
+
+| Setting | These parts | Original plates |
+|---|---|---|
+| `geometry.bottom_clearance_mm` | 25 | 33 |
+| `pose.sleep_deg` | [0, -85, 80] | [0, -86, 86] |
+| `imu.facing_deg` | 270 | as mounted |

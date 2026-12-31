@@ -64,12 +64,19 @@ The documentation page covers all of this in depth, with equations and a worked 
 | Servos | 18 × Dynamixel XL430-W250 (model number 1060), IDs 1-18 |
 | Servo adapter | ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014) |
 | Computer | Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie), Python 3.13 |
-| Power | 3S LiPo (2200 mAh in the config) for the servos; a separate supply for the Pi |
+| Body | Printed top deck, bottom tray and camera bracket: files, screws and notes in [`hardware/`](hardware/README.md) |
+| Power | 3S LiPo (2200 mAh in the config) for the servos, and a 5 V, 3 A converter on the same battery for the Pi |
 | Camera | Raspberry Pi Camera Module (optional), through `rpicam-vid` |
 | IMU | Adafruit BNO085 breakout, 4754 (optional), in UART-RVC mode |
 | Controller | PS4 pad over Bluetooth (optional), or any browser |
 
 Tested on a Raspberry Pi 4 with Raspberry Pi OS Lite (Trixie), and before that with Ubuntu 20.04. Any Linux computer with a USB port should work in principle. The controller needs only Python 3.7 or newer and no packages.
+
+## Printed parts
+
+[![The printed body, without legs](hardware/assembly.png)](hardware/README.md)
+
+The top deck, bottom tray and camera bracket are in [`hardware/`](hardware/README.md) as STL and 3MF, with print settings, a screw list and assembly notes. They print in PLA without supports. The legs and the shell are not included.
 
 ## Getting it running on your own hardware
 
@@ -200,6 +207,7 @@ The software assumes six legs of three joints each (a yaw coxa, then a femur and
 run.py                  entry point (dry run, --simbus, --hardware)
 hwtest.py               bench tool for the servo bus (status, bench, leg, joint-stop recording)
 config.json             geometry, servo IDs, limits, gait and safety settings (mm and degrees)
+hardware/               printed body parts (STL, 3MF) with print settings and screw list
 deploy/                 udev rule, systemd unit template, fallback Wi-Fi tool
 pxhex/kinematics.py     leg and body kinematics
 pxhex/gait.py           tripod, ripple and wave gaits
@@ -215,7 +223,7 @@ pxhex/imu.py            BNO085 reader, level and direction
 pxhex/battery.py        supply voltage, current and charge estimate
 pxhex/beep.py           ready and shutdown beeps (optional)
 pxhex/web/              index.html (the interface) and docs.html (the documentation)
-tests/                  161 tests
+tests/                  164 tests
 CHANGELOG.md            version history
 ```
 

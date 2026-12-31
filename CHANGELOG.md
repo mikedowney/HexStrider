@@ -208,3 +208,4 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Movable bar** between the camera and the 3D view: drag it to resize both, double-click for equal halves. The browser remembers it.
 - **Belly clearance** (`bottom_clearance_mm`) is now 25 mm, for the new one-piece printed bottom, and the sitting pose is 0, -85, 80 (was 0, -86, 86) so that the feet still clear the floor when the body rests on its higher belly. With the older two-plate bottom use 33 and 0, -86, 86.
 - **IMU direction** defaults to the X arrow pointing to the robot's right (`imu.facing_deg` 270), as mounted on the new top deck. A direction set on the page still wins.
+- **Printed parts**: STL and 3MF files of the top deck, bottom tray and camera bracket, with print settings, screws and notes, in `hardware/`.
