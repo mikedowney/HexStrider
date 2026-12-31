@@ -999,7 +999,7 @@ class Robot(object):
                 "servo_ids": g.servo_ids, "gaits": sorted(GAITS), "height_range": g.height_range,
                 "needs_arm": self.require_arm, "supply": {"v_low": self.v_low, "v_high": self.v_high, "i_warn": self.i_warn,
                            "battery": self.battery.enabled, "cells": self.battery.cells, "capacity_mah": self.battery.capacity_mah},
-                "home_height": g.home_height, "limits_deg": [[math.degrees(a) for a in l] for l in g.limits]}
+                "home_height": g.home_height, "belly": g.bottom, "limits_deg": [[math.degrees(a) for a in l] for l in g.limits]}
 
     def snapshot(self):
         with self.lock:

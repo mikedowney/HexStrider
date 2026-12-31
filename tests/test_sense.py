@@ -127,6 +127,28 @@ class CameraTest(unittest.TestCase):
         self.assertTrue(self.wait(lambda: (c.next_frame(-1, 1) or (0, b""))[1][2:6] == b"FLIP")); c.leave(); c.stop()
         self.assertTrue(self.make().flip)
 
+    def test_settings_are_checked_remembered_and_reach_the_program(self):
+        c = self.make(); base = c.command_line(); self.assertNotIn("--ev", base); self.assertNotIn("--shutter", base)
+        for bad in ({"fps": 200}, {"fps": True}, {"awb": "; rm"}, {"shutter": 7}, {"nonsense": 1}, {"autofocus": 1}, {"lens": None}, {"ev": 1, "gain": 99}, {}, None):
+            with self.assertRaises(CommandError, msg=str(bad)): c.command({"type": "cam_set", "values": bad})
+        self.assertEqual(c.command_line(), base)
+        c.command({"type": "cam_set", "values": {"fps": 30, "ev": -1.5, "shutter": 250, "gain": 0.5, "awb": "cloudy", "size": "large", "autofocus": True, "saturation": 0}})
+        t = " ".join(c.command_line())
+        for w in ("--framerate 30", "--ev -1.5", "--shutter 4000", "--gain 1", "--awb cloudy", "--width 1280 --height 720", "--autofocus-mode continuous", "--saturation 0"): self.assertIn(w, t)
+        self.assertNotIn("--lens-position", t); c.command({"type": "cam_flip"})
+        c = self.make(); self.assertEqual(" ".join(x for x in c.command_line()), t.replace(" --mode", " --rotation 180 --mode", 1) if "--rotation" not in t else t)
+        self.assertEqual(c.status()["set"]["fps"], 30); self.assertTrue(c.flip)
+        c.command({"type": "cam_reset"}); self.assertTrue(c.flip); c.command({"type": "cam_flip"}); self.assertEqual(c.command_line(), base)
+
+    def test_a_setting_restarts_the_running_camera_once(self):
+        c = self.make(); c.join(); c.next_frame(0, 5); p = c.proc; c.command({"type": "cam_set", "values": {"fps": 15}}); time.sleep(0.4); self.assertIs(c.proc, p)      # nothing changed
+        c.command({"type": "cam_set", "values": {"brightness": 0.2}}); self.assertTrue(self.wait(lambda: c.proc is not None and c.proc is not p and c.status()["fps"] > 5)); c.leave()
+
+    def test_damaged_and_old_settings_files(self):
+        for t, flip in (("{", False), ("[]", False), ('{"flip": true}', True), ('{"flip": true, "set": {"fps": 999, "ev": 1}}', True), ('{"set": 5}', False)):
+            open(os.path.join(self.dir, "camera.json"), "w").write(t); c = self.make(); self.assertEqual(c.flip, flip, t); self.assertEqual(c.set["fps"], 15)
+        self.assertEqual(self.make(lens_position="auto", width=800, height=450).sizes["medium"], (800, 450)); self.assertTrue(self.cam.set["autofocus"])
+
     def test_failure_is_reported_and_missing_program_is_not_available(self):
         c = self.make(extra_args=["--die"]); c.join(); self.assertTrue(self.wait(lambda: "no cameras" in (c.status()["error"] or ""))); c.leave(); c.stop()
         c = self.make(program="no-such-program-xyz"); self.assertFalse(c.available)

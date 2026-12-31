@@ -19,7 +19,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
 
 - **Web interface** on port 8080: touch joysticks, keyboard control, a live 3D model of the robot, a supply voltage and current graph with a battery estimate, a table of all 18 servos (position, error, current, temperature), an event log and a walk recorder. It fits one screen and has a phone layout.
 - **Gamepad**: a Bluetooth PS4 pad paired with the Pi, read directly from `/dev/input/js0`. Buttons can be re-mapped from the page.
-- **Live camera** (Raspberry Pi camera, tested with Camera Module 3 Wide) next to the 3D view, or in its own tab on a phone. It runs only while someone is watching.
+- **Live camera** (Raspberry Pi camera, tested with Camera Module 3 Wide) next to the 3D view, or in its own tab on a phone. It runs only while someone is watching. Focus, frame rate, size, exposure, shutter, gain, color and white balance can be set on the page.
 - **IMU tab** (BNO085): artificial horizon, roll, pitch and relative heading, and an option to tilt the 3D robot with it. Display only for now.
 - **Three gaits**: tripod, ripple and wave, with adjustable speed, body height, roll, pitch and yaw.
 - **Three rest and ready poses**: Stand, Sit (belly on the floor) and Curl (legs tucked in tight, for a robot on its stand or being carried).
@@ -52,7 +52,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
 - **Stand-up and balancing.** The rise is staged (lift, centre, lower, push), starting from the measured pose. After standing, each foot height is trimmed from the femur currents until the six legs carry equal load. The balancing step is skipped when the robot is on blocks (it detects an unloaded femur) and aborts if a femur current gets too high.
 - **Servo driver.** Dynamixel protocol 2.0 written from scratch (instruction packets, CRC-16, byte stuffing, sync read and write). Rules the driver follows: it only reads when connecting and refuses to start if any servo's model, operating mode, drive mode or homing offset is not what the angle conversion assumes; present position is copied to goal before torque is enabled; it never writes EEPROM; a silent servo or a hardware error faults the robot with torque off; stopping the program sits the robot down first.
 - **Web server.** `http.server` with server-sent events (about 20 snapshots a second) and a small JSON command API. Drive commands expire after 0.5 s, so if the browser, the Wi-Fi or the phone dies, the robot stops.
-- **Testing without a robot.** A simulated driver runs the whole robot as a dry run. `--simbus` goes further and runs the complete servo-bus code path (packets, CRC, torque rules) against emulated servos. The test suite has 161 tests, including a long random-command fuzz run that checks every safety invariant.
+- **Testing without a robot.** A simulated driver runs the whole robot as a dry run. `--simbus` goes further and runs the complete servo-bus code path (packets, CRC, torque rules) against emulated servos. The test suite has 164 tests, including a long random-command fuzz run that checks every safety invariant.
 
 The documentation page covers all of this in depth, with equations and a worked inverse-kinematics example.
 

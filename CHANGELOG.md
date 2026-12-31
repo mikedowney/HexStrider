@@ -201,3 +201,10 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **IMU tab** (key 7): artificial horizon, roll, pitch, relative heading. `Set level` stores the present position as zero, a menu tells it which way the board faces, and a tick box tilts the 3D robot as measured. Display only: nothing here moves the robot.
 - Phone tabs are now Camera, Body, Top, Legs, Pad, Status, Log, IMU, 3D, Power.
 - `deploy/hexstrider-wifi.sh`: the robot starts its own Wi-Fi network when the home one is out of range, and goes back when it returns.
+
+## 0.6.1 - camera settings, new decks
+
+- **Camera settings** on the picture: focus (manual distance or automatic), frame rate (5 to 30), size, JPEG quality, exposure, motion mode, shutter, gain, brightness, contrast, color, sharpness, white balance, and a reset. They are remembered in `~/.pxhex/camera.json`. A new setting restarts the camera, about a second.
+- **Movable bar** between the camera and the 3D view: drag it to resize both, double-click for equal halves. The browser remembers it.
+- **Belly clearance** (`bottom_clearance_mm`) is now 25 mm, for the new one-piece printed bottom, and the sitting pose is 0, -85, 80 (was 0, -86, 86) so that the feet still clear the floor when the body rests on its higher belly. With the older two-plate bottom use 33 and 0, -86, 86.
+- **IMU direction** defaults to the X arrow pointing to the robot's right (`imu.facing_deg` 270), as mounted on the new top deck. A direction set on the page still wins.

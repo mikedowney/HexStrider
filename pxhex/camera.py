@@ -12,16 +12,49 @@ import time
 from .robot import CommandError
 
 MAX_FRAME = 4 * 1024 * 1024
+SIZES = {"small": (640, 360), "medium": (960, 540), "large": (1280, 720)}
+SHUTTERS = (0, 30, 60, 125, 250, 500, 1000)                      # 1/x second, 0 = automatic
+AWB = ("auto", "daylight", "cloudy", "indoor", "incandescent", "tungsten", "fluorescent")
+# setting: (kind, limits, value when nothing else is set)
+SETTINGS = {
+    "size": ("choice", ("small", "medium", "large"), "medium"), "fps": ("number", (5, 30), 15), "quality": ("number", (20, 90), 50),
+    "autofocus": ("switch", None, False), "lens": ("number", (0, 10), 1.0),               # lens: 1 / focus distance in metres, 0 = far away
+    "ev": ("number", (-3, 3), 0), "exposure": ("choice", ("normal", "sport"), "normal"), "shutter": ("choice", SHUTTERS, 0),
+    "gain": ("number", (0, 16), 0),                                                       # 0 = automatic
+    "brightness": ("number", (-0.5, 0.5), 0), "contrast": ("number", (0, 2), 1), "saturation": ("number", (0, 2), 1), "sharpness": ("number", (0, 4), 1),
+    "awb": ("choice", AWB, "auto"),
+}
+
+def check(key, v):
+    """The value in its proper type, or CommandError."""
+    if key not in SETTINGS:
+        raise CommandError("unknown camera setting %r" % (key,))
+    kind, lim, _ = SETTINGS[key]
+    if kind == "switch":
+        if isinstance(v, bool):
+            return v
+    elif kind == "choice":
+        if not isinstance(v, bool) and isinstance(v, (str, int)) and v in lim:
+            return v
+    elif isinstance(v, (int, float)) and not isinstance(v, bool) and lim[0] <= v <= lim[1]:
+        return round(v, 3)
+    raise CommandError("camera %s cannot be %r" % (key, v))
 
 class Camera(object):
     def __init__(self, cfg=None, path=None):
         c = cfg or {}
         self.enabled = bool(c.get("enabled", True))
         self.program = str(c.get("program", "rpicam-vid"))
-        self.width, self.height = int(c.get("width", 960)), int(c.get("height", 540))
-        self.fps = float(c.get("fps", 15))
-        self.quality = int(c.get("quality", 50))
-        self.lens = c.get("lens_position", 1.0)              # 1 / focus distance in metres; "auto" = continuous autofocus
+        self.base = {k: d for k, (_, _, d) in SETTINGS.items()}         # what Reset goes back to: the built-in values and config.json
+        wh = (int(c.get("width", 960)), int(c.get("height", 540)))
+        self.sizes = dict(SIZES)
+        self.base["size"] = next((k for k, v in SIZES.items() if v == wh), "medium")
+        self.sizes[self.base["size"]] = wh
+        lens = c.get("lens_position", 1.0)                   # 1 / focus distance in metres; "auto" = continuous autofocus
+        self.base["autofocus"] = lens == "auto"
+        for k, v in [("fps", c.get("fps", 15)), ("quality", c.get("quality", 50))] + ([] if lens == "auto" else [("lens", lens)]):
+            self.base[k] = check(k, v)
+        self.set = dict(self.base)
         self.extra = [str(a) for a in c.get("extra_args", ["--mode", "2304:1296:10:P"])]
         self.idle_s = float(c.get("idle_stop_s", 5.0))
         self.max_viewers = int(c.get("max_viewers", 4))
@@ -40,7 +73,13 @@ class Camera(object):
         self.thread = None
         try:
             with open(self.path) as f:
-                self.flip = bool(json.load(f).get("flip", self.flip))
+                d = json.load(f)
+            self.flip = bool(d.get("flip", self.flip))
+            for k, v in (d.get("set") or {}).items():
+                try:
+                    self.set[k] = check(k, v)
+                except CommandError:
+                    pass
         except (OSError, ValueError, AttributeError):
             pass
 
@@ -49,9 +88,18 @@ class Camera(object):
         return self.installed
 
     def command_line(self):
-        a = [self.program, "-n", "-t", "0", "--codec", "mjpeg", "--width", str(self.width), "--height", str(self.height),
-             "--framerate", "%g" % self.fps, "--quality", str(self.quality), "--flush"]
-        a += ["--autofocus-mode", "continuous"] if self.lens == "auto" else ["--autofocus-mode", "manual", "--lens-position", "%g" % float(self.lens)]
+        s = dict(self.set)
+        w, h = self.sizes[s["size"]]
+        a = [self.program, "-n", "-t", "0", "--codec", "mjpeg", "--width", str(w), "--height", str(h),
+             "--framerate", "%g" % s["fps"], "--quality", "%d" % s["quality"], "--flush"]
+        a += ["--autofocus-mode", "continuous"] if s["autofocus"] else ["--autofocus-mode", "manual", "--lens-position", "%g" % s["lens"]]
+        for k in ("ev", "exposure", "brightness", "contrast", "saturation", "sharpness", "awb"):      # only what differs from the camera's own
+            if s[k] != SETTINGS[k][2]:
+                a += ["--" + k, s[k] if isinstance(s[k], str) else "%g" % s[k]]
+        if s["shutter"]:
+            a += ["--shutter", "%d" % round(1e6 / s["shutter"])]
+        if s["gain"]:
+            a += ["--gain", "%g" % max(1.0, s["gain"])]
         if self.flip:
             a += ["--rotation", "180"]
         a += self.extra + ["-o", "-"]
@@ -181,22 +229,40 @@ class Camera(object):
             t = self.times
             fps = (len(t) - 1) / (t[-1] - t[0]) if len(t) > 2 and t[-1] > t[0] and time.monotonic() - t[-1] < 2.0 else 0.0
             return {"available": self.available, "running": self.proc is not None, "viewers": self.viewers, "fps": round(fps, 1),
-                    "flip": self.flip, "error": self.error, "size": [self.width, self.height]}
+                    "flip": self.flip, "error": self.error, "size": list(self.sizes[self.set["size"]]), "set": dict(self.set)}
 
     def command(self, msg):
-        if msg.get("type") != "cam_flip":
+        """cam_flip; cam_set with values {setting: value}; cam_reset. The program takes no changes while it runs, so it restarts (about a second)."""
+        kind = msg.get("type")
+        if kind == "cam_set":
+            vals = msg.get("values")
+            if not isinstance(vals, dict) or not vals:
+                raise CommandError("no camera settings given")
+            vals = {k: check(k, v) for k, v in vals.items()}
+        elif kind not in ("cam_flip", "cam_reset"):
             raise CommandError("unknown camera command")
         with self.cond:
-            self.flip = not self.flip
-            self.restart = True
-        try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            with open(self.path + ".tmp", "w") as f:
-                json.dump({"flip": self.flip}, f)
-            os.replace(self.path + ".tmp", self.path)
-        except OSError as e:
-            raise CommandError("could not save the camera setting: %s" % e)
-        return "picture turned upside down" if self.flip else "picture upright"
+            before = (self.flip, dict(self.set))
+            if kind == "cam_flip":
+                self.flip = not self.flip
+                text = "picture turned upside down" if self.flip else "picture upright"
+            elif kind == "cam_reset":
+                self.set = dict(self.base)
+                text = "camera settings reset"
+            else:
+                self.set.update(vals)
+                text = "camera: " + ", ".join("%s %s" % kv for kv in vals.items())
+            if (self.flip, self.set) != before:
+                self.restart = True
+            keep = {"flip": self.flip, "set": {k: v for k, v in self.set.items() if v != self.base[k]}}
+            try:
+                os.makedirs(os.path.dirname(self.path), exist_ok=True)
+                with open(self.path + ".tmp", "w") as f:
+                    json.dump(keep, f)
+                os.replace(self.path + ".tmp", self.path)
+            except OSError as e:
+                raise CommandError("could not save the camera setting: %s" % e)
+        return text
 
     def stop(self):
         with self.cond:

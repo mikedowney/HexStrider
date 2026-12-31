@@ -193,7 +193,7 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td>Femur offset angle <span class="m">&phi;<sub>f</sub></span></td><td class="n">14.036&deg;</td><td>atan(15/60): the femur points 14&deg; below the horizontal at joint angle 0</td></tr>
 <tr><td>Tibia length <span class="m">L<sub>t</sub></span></td><td class="n">130.863 mm</td><td>&radic;(95&sup2; + 90&sup2;), knee axis to foot tip</td></tr>
 <tr><td>Tibia offset angle <span class="m">&phi;<sub>t</sub></span></td><td class="n">29.416&deg;</td><td>atan(90/95) - &phi;<sub>f</sub> = 43.452&deg; - 14.036&deg;: tibia direction relative to the femur at joint angle 0</td></tr>
-<tr><td>Belly clearance</td><td class="n">33 mm</td><td>hip-plane height above the floor when the body rests on its belly (<code>bottom_clearance_mm</code>)</td></tr>
+<tr><td>Belly clearance</td><td class="n">25 mm</td><td>hip-plane height above the floor when the body rests on its belly (<code>bottom_clearance_mm</code>)</td></tr>
 <tr><td>Stand height</td><td class="n">95 mm</td><td>hip-plane height above the floor when standing (default; 50 - 110 mm allowed)</td></tr>
 <tr><td>Neutral foot radius</td><td class="n">162.9075 mm</td><td>distance from the coxa axis to the neutral foot position (= coxa + 110 mm); pinned in config so the standing pose does not depend on the folded pose</td></tr>
 </table>
@@ -267,7 +267,7 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td><b>B</b> body</td><td>body centre, in the hip plane</td><td>x forward, y left, z up, rotating with the body</td><td>Hip positions, the 3D view.</td></tr>
 <tr><td><b>L<sub>n</sub></b> leg n</td><td>on the coxa axis, in the hip plane</td><td>x along the leg's neutral direction (yaw angle from the table), y to its left, z up</td><td>Inverse kinematics of one leg.</td></tr>
 </table>
-<p>The body pose is a position and orientation of B relative to F: <span class="m">(x, y, z, roll, pitch, yaw)</span>. <b>z is the height of the hip plane above the floor</b> (95 mm standing, 33 mm lying on the belly). Rotation order is <span class="m">R = R<sub>z</sub>(yaw) &middot; R<sub>y</sub>(pitch) &middot; R<sub>x</sub>(roll)</span>.</p>
+<p>The body pose is a position and orientation of B relative to F: <span class="m">(x, y, z, roll, pitch, yaw)</span>. <b>z is the height of the hip plane above the floor</b> (95 mm standing, 25 mm lying on the belly). Rotation order is <span class="m">R = R<sub>z</sub>(yaw) &middot; R<sub>y</sub>(pitch) &middot; R<sub>x</sub>(roll)</span>.</p>
 <div class="eq">foot in F  &rarr;  foot in B :   p_B = R&#7488; &middot; ( p_F - t )          t = (x, y, z) of the body in F
 foot in B  &rarr;  foot in L :   p_L = R_z(yaw_leg)&#7488; &middot; ( p_B - hip_xy )</div>
 <p>Joint angle names: <b>&theta;1</b> coxa (rotation about the vertical axis, positive counter-clockwise seen from above), <b>&theta;2</b> femur, <b>&theta;3</b> tibia. For &theta;2 and &theta;3 positive means the segment tilts <b>down</b>. All three are zero at servo centre.</p>
@@ -332,8 +332,8 @@ cos&theta;3' = (21125 - 3825.0 - 17125.0) / (2&middot;61.847&middot;130.863) = 0
 </table>
 <p>At 95 mm height a foot can reach, within the joint limits, from 100 mm to 220.5 mm from the coxa axis (along the leg's own axis), so each leg has about 58 mm of travel outward and 63 mm inward from the neutral position. The stride limit of 60 mm per stance (30 mm each side of neutral) is chosen well inside that for forward walking; sideways and diagonal steps use the legs less symmetrically, so they are automatically limited to about 55 % by the reach limiter.</p>
 <p>Standing higher puts the femur and tibia closer to straight (more reach margin for long strides but less torque margin); standing lower does the opposite. The robot was found to walk better at 95 mm than at the old 83 mm.</p>
-<p><b>Sleep (folded) pose:</b> coxa 0&deg;, femur -86&deg;, tibia +86&deg;. The foot is then 167.1 mm out and 31.2 mm below the hip plane, so the body rests on its belly (hip plane 33 mm above the floor). The pose is 4&deg; short of the old folded pose so that sitting down also keeps 3&deg; away from the stops.</p>
-<p><b>Curled pose:</b> coxa 0&deg;, femur -85&deg;, tibia +108&deg; (<code>pose.curl_deg</code>). The foot is tucked in but is about 62 mm below the hip plane, lower than the belly (33 mm), so this pose is only for a robot that is <b>off the floor</b>: on its stand, being carried or in storage. On the floor the folded pose above is already about as tight as the belly allows.</p>
+<p><b>Sleep (folded) pose:</b> coxa 0&deg;, femur -85&deg;, tibia +80&deg;. The foot is then 175.6 mm out and 22.9 mm below the hip plane, so the body rests on its belly (hip plane 25 mm above the floor). The pose is short of the old folded pose so that sitting down also keeps 3&deg; away from the stops.</p>
+<p><b>Curled pose:</b> coxa 0&deg;, femur -85&deg;, tibia +108&deg; (<code>pose.curl_deg</code>). The foot is tucked in but is about 62 mm below the hip plane, lower than the belly (25 mm), so this pose is only for a robot that is <b>off the floor</b>: on its stand, being carried or in storage. On the floor the folded pose above is already about as tight as the belly allows.</p>
 
 <!-- ======================================================== 5 -->
 <h2 id="body-ik">5 Body pose and the foot pipeline</h2>
@@ -442,7 +442,7 @@ foot(s)   = R( -yaw&middot;s ) &middot; ( home - offset(s) )</div>
 </figure>
 <table>
 <tr><th>State</th><th>What happens</th></tr>
-<tr><td>SLEEP</td><td>Folded pose (0, -86, 86). If torque is on, the pose is held. Boots here.</td></tr>
+<tr><td>SLEEP</td><td>Folded pose (0, -85, 80). If torque is on, the pose is held. Boots here.</td></tr>
 <tr><td>RISING</td><td>The staged stand-up (section 9) with sub-stages UP, CENTER, DOWN and a push.</td></tr>
 <tr><td>STANDING</td><td>Gait + body pose + trims at 50 Hz. Walking commands are zeroed while the re-plant or the current balance runs, and after a 0.5 s watchdog timeout.</td></tr>
 <tr><td>SITTING</td><td>Waits for walking to stop and the feet to settle, then eases to the folded pose. Also used to unfold from CURLED.</td></tr>
@@ -460,7 +460,7 @@ foot(s)   = R( -yaw&middot;s ) &middot; ( home - offset(s) )</div>
 <li><b>UP (0.9 s)</b> &ndash; femur and tibia fold in so every foot lifts about 10 mm off the floor (<code>rise.lift_mm</code>; the planner lowers this to 8, 6, 4 or 2 mm if 10 does not fit inside the limits).</li>
 <li><b>CENTER (0.4 s)</b> &ndash; every coxa moves to 0&deg;.</li>
 <li><b>DOWN (0.6 s)</b> &ndash; the feet are placed on the floor.</li>
-<li><b>PUSH (2.0 s)</b> &ndash; the body rises from the belly (33 mm) to the target height with the foot positions fixed in x and y (so nothing slides), using a smoothstep profile.</li>
+<li><b>PUSH (2.0 s)</b> &ndash; the body rises from the belly (25 mm) to the target height with the foot positions fixed in x and y (so nothing slides), using a smoothstep profile.</li>
 <li><b>Re-plant</b> (about 2.8 s) &ndash; each tripod group is lifted 22 mm, held 0.25 s and set down again, one group after the other (0.3 s gap). Feet that were planted off their neutral positions are carried home while in the air; a foot that was dragged or bound is released.</li>
 <li><b>Balance</b> (a few seconds) &ndash; the femur currents are equalised (next section), the resulting foot trims are kept and saved.</li>
 </ol>
@@ -511,7 +511,7 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <li><b>Top bar:</b> Shut down, the version, the mode badge (HARDWARE is green, a dry run is amber), the state, and the controls <b>Stand, Sit, Curl, Clear fault, E-STOP</b>, always visible. The red bar at the bottom of a phone screen is a second E-STOP.</li>
 <li><b>MOTION LOCKED bar</b> (real robot): nothing can stand until <b>YES - enable motion</b> is pressed (or Options on the pad).</li>
 <li><b>Left side:</b> the 3D view (drag to rotate, wheel to zoom) and the supply voltage/current graph with battery estimate. The page fits one screen with no scrolling.</li>
-<li><b>Camera:</b> beside or above the 3D view, whichever gives the larger picture. <b>flip</b> turns it upside down (remembered), <b>stop</b> hides it. <code>pxhex/camera.py</code> runs <code>rpicam-vid</code> at low priority and passes its JPEG frames on, newest first, so a slow link skips frames instead of lagging. The camera runs only while someone is watching.</li>
+<li><b>Camera:</b> beside or above the 3D view, whichever gives the larger picture. Drag the bar between them to resize both (double-click for equal halves; remembered by the browser). <b>settings</b> opens the focus, frame rate, size, exposure, shutter, gain and color controls, <b>flip</b> turns the picture upside down (all remembered), <b>stop</b> hides it. A new setting restarts the camera, which takes about a second. <code>pxhex/camera.py</code> runs <code>rpicam-vid</code> at low priority and passes its JPEG frames on, newest first, so a slow link skips frames instead of lagging. The camera runs only while someone is watching.</li>
 <li><b>Right side:</b> the two touch joysticks (move; turn/pitch) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-7: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims), <b>2 Top</b> (top view), <b>3 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>4 Pad</b> (gamepad status and set-up buttons), <b>5 Status</b> (telemetry), <b>6 Log</b> (the event log, newest first, with a Copy button), <b>7 IMU</b> (artificial horizon, roll, pitch, heading, Set level, Zero heading, which way the board faces, and an option to tilt the 3D robot). The last tab used is remembered.</li>
 <li><b>Phone:</b> on a touch screen under about 520 px the page switches layout. Portrait: joysticks on top, a Stand/Sit/Curl row in the header, the tabs below (with extra <b>Camera</b>, <b>3D</b> and <b>Power</b> tabs), and a full-width E-STOP bar at the bottom. Landscape: joysticks at the edges, E-STOP in the top bar. The 3D view rotates with one finger and pinch-zooms with two.</li>
 <li><b>Recorder:</b> record up to 2 min at 50 Hz and save <code>walk_record.csv</code> (to the NAS <code>results</code> folder if mounted): time, dt, state, stride, phase, volts, amps, commanded/measured angle and current of every joint.</li>
@@ -554,6 +554,8 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <tr><td>stand, sit, curl, estop, clear</td><td></td><td>as the buttons</td></tr>
 <tr><td>imu_level, imu_zero, imu_unlevel</td><td></td><td>store the present position as level; heading = 0; forget the level</td></tr>
 <tr><td>imu_facing</td><td>value: 0, 90, 180, 270</td><td>robot direction of the board's X arrow: front, left, back, right</td></tr>
+<tr><td>cam_set</td><td>values: {setting: value}</td><td>size, fps, quality, autofocus, lens (1 / distance in m), ev, exposure, shutter (1/x s, 0 = automatic), gain (0 = automatic), brightness, contrast, saturation, sharpness, awb</td></tr>
+<tr><td>cam_flip, cam_reset</td><td></td><td>turn the picture over; camera settings back to config.json</td></tr>
 <tr><td>cam_flip</td><td></td><td>turn the picture upside down</td></tr>
 <tr><td>arm, disarm</td><td></td><td>YES lock; disarm needs the robot sitting</td></tr>
 <tr><td>gait</td><td>name: tripod, ripple, wave</td><td></td></tr>
@@ -614,11 +616,11 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><th>Section</th><th>Keys</th></tr>
 <tr><td>geometry</td><td><code>coxa_mm</code>, <code>femur_vec_mm</code>, <code>tibia_vec_mm</code>, <code>bottom_clearance_mm</code></td></tr>
 <tr><td>leg_order, legs</td><td>leg names; per leg <code>hip_mm</code> [x, y], <code>yaw_deg</code>, <code>servo_ids</code></td></tr>
-<tr><td>imu</td><td><code>enabled</code>, <code>port</code> ("auto" = the Pi 4's uart3, or a device path). Direction and level live in <code>~/.pxhex/imu.json</code>.</td></tr>
-<tr><td>camera</td><td><code>enabled</code>, <code>width</code> 960, <code>height</code> 540, <code>fps</code> 15, <code>quality</code> 50, <code>lens_position</code> 1.0 (1 / focus distance in m, or "auto")</td></tr>
+<tr><td>imu</td><td><code>enabled</code>, <code>port</code> ("auto" = the Pi 4's uart3, or a device path), <code>facing_deg</code> 270 (X arrow to the robot's right). A direction or level set on the page wins and lives in <code>~/.pxhex/imu.json</code>.</td></tr>
+<tr><td>camera</td><td><code>enabled</code>, <code>width</code> 960, <code>height</code> 540, <code>fps</code> 15, <code>quality</code> 50, <code>lens_position</code> 1.0 (1 / focus distance in m, or "auto"). Settings changed on the page win and live in <code>~/.pxhex/camera.json</code>.</td></tr>
 <tr><td>joint_limits_deg</td><td>global coxa / femur / tibia [min, max]</td></tr>
 <tr><td>joint_limits_by_leg_deg</td><td>per-leg overrides (never wider than global); see section 6</td></tr>
-<tr><td>pose</td><td><code>sleep_deg</code> [0, -86, 86], <code>curl_deg</code> [0, -85, 108], <code>curl_abort_ma</code> 900, <code>curl_abort_err_deg</code> 10, <code>home_height_mm</code> 95, <code>home_radius_mm</code> 162.9075, <code>height_range_mm</code> [50, 110]</td></tr>
+<tr><td>pose</td><td><code>sleep_deg</code> [0, -85, 80], <code>curl_deg</code> [0, -85, 108], <code>curl_abort_ma</code> 900, <code>curl_abort_err_deg</code> 10, <code>home_height_mm</code> 95, <code>home_radius_mm</code> 162.9075, <code>height_range_mm</code> [50, 110]</td></tr>
 <tr><td>gait</td><td><code>name</code>, <code>step_height_mm</code> 30, <code>max_stride_mm</code> 60, <code>max_yaw_stride_deg</code> 16, <code>swing_time_s_min/max</code> 0.5/1.0, <code>stride_slew_mm_s</code> 150, <code>yaw_slew_deg_s</code> 100, <code>default_speed</code> 2.0, optional <code>swing_tangent_gain</code> 0.25, <code>swing_profile</code> hermite</td></tr>
 <tr><td>rise</td><td><code>staged</code>, <code>lift_mm</code> 10, <code>up_s</code> 0.9, <code>center_s</code> 0.4, <code>down_s</code> 0.6, <code>push_s</code> 2.0, <code>balance</code> (equalise after standing)</td></tr>
 <tr><td>settle</td><td><code>enabled</code>, <code>lift_mm</code> 22, <code>up_s</code> 0.5, <code>hold_s</code> 0.25, <code>gap_s</code> 0.3</td></tr>
@@ -699,6 +701,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>0.5.18</td><td>The project is now called HexStrider: new page title and header, docs and README. Internal names (<code>pxhex</code> folder, service, <code>~/.pxhex</code>) are unchanged.</td></tr>
 <tr><td>0.5.19</td><td>New <b>Curl</b> pose and button for a robot that is off the floor. Fixed: standing up with the legs folded past the walking limits no longer snaps the tibias to the limit; they unfold slowly first.</td></tr>
 <tr><td>0.6.0</td><td>Live camera next to the 3D view (own tab on a phone). IMU tab with horizon, roll, pitch and relative heading, display only. Fallback Wi-Fi tool in <code>deploy</code>.</td></tr>
+<tr><td>0.6.1</td><td>Camera settings on the page. Movable bar between the camera and the 3D view. New printed decks: belly clearance 25 mm (was 33), sitting pose (0, -85, 80), IMU X arrow to the robot's right by default.</td></tr>
 </table>
 <p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>
 

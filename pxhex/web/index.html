@@ -34,16 +34,24 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:10px;padd
 .card h2{margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 /* camera and 3D view share the big area; whichever split gives the larger 16:9 picture is used */
 #views{flex:1;min-height:240px;container-type:size;display:flex}
-#split{flex:1;display:grid;gap:10px;min-width:0;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
-@container (min-aspect-ratio:16/9){#split{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}}
+#split{flex:1;display:grid;min-width:0;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,var(--r1,1fr)) 12px minmax(0,var(--r2,1fr))}
+#sbar{display:flex;align-items:center;justify-content:center;cursor:row-resize;touch-action:none}
+#sbar i{width:46px;height:4px;border-radius:2px;background:var(--line);pointer-events:none}
+#sbar:hover i,#sbar.on i{background:var(--accent)}
+@container (min-aspect-ratio:16/9){#split{grid-template-columns:minmax(0,var(--c1,1fr)) 12px minmax(0,var(--c2,1fr));grid-template-rows:minmax(0,1fr)} #sbar{cursor:col-resize} #sbar i{width:4px;height:46px}}
 html.nocam #split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
-html.nocam #camwrap{display:none}
+html.nocam #camwrap,html.nocam #sbar{display:none}
 #viewwrap,#camwrap{position:relative;padding:0;overflow:hidden;min-width:0;min-height:0}
 #camwrap{background:#000}
 #camimg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none}
 #cammsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;color:var(--dim);font-size:13px}
 #cambar{position:absolute;right:8px;top:8px;display:flex;gap:4px}
 #cambar .lb{background:#000a;margin:0}
+#camset{display:none;position:absolute;right:8px;top:44px;width:min(290px,calc(100% - 16px));max-height:calc(100% - 52px);overflow-y:auto;background:#0c1016d9;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}
+#camset.on{display:block}
+#camset label.s{grid-template-columns:74px 1fr 52px;margin:2px 0}
+#camset label.s output{text-align:right}
+#camset select{grid-column:2/4;min-height:30px;padding:2px 6px}
 #camfps{position:absolute;left:10px;bottom:8px;font-size:11px;color:#cfd6df;text-shadow:0 0 3px #000;pointer-events:none}
 #horizon{display:block;width:min(100%,240px);height:auto;aspect-ratio:1;margin:0 auto 8px;touch-action:auto}
 #imunum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-bottom:8px}
@@ -138,7 +146,7 @@ html.phone #topwrap.on{height:auto}
 html.pp body,html.pl body{height:100vh;height:100dvh;overflow:hidden;display:flex;flex-direction:column;padding-bottom:0}
 html.phone .ph{display:block}
 html.phone #views,html.phone #split{display:contents}
-html.phone #viewwrap,html.phone #graphwrap,html.phone #camwrap{display:none}
+html.phone #viewwrap,html.phone #graphwrap,html.phone #camwrap,html.phone #sbar{display:none}
 html.phone #viewwrap.on,html.phone #camwrap.on{display:block}
 html.phone #horizon{width:132px;margin-bottom:6px}
 html.pl #horizon{width:96px;margin-bottom:4px}
@@ -219,7 +227,8 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
   main{display:flex;flex-direction:column}
   .col{flex:none}
   #views{flex:none;container-type:normal}
-  #split{grid-template-rows:none;grid-auto-rows:300px}
+  #split{grid-template-rows:none;grid-auto-rows:300px;gap:10px}
+  #sbar{display:none}
   #topwrap,#graphwrap{flex:none}
   #side{overflow:visible}
   #side>.tp{flex:none;overflow:visible}
@@ -240,7 +249,8 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
 <main>
   <div class="col">
     <div id="views"><div id="split">
-      <div class="card" id="camwrap"><img id="camimg" alt="Live camera picture"><div id="cammsg">camera</div><div id="cambar"><button class="lb" id="camflip" title="Turn the picture upside down (for a camera mounted the other way up)">flip</button><button class="lb" id="camonoff" title="Stop or start the video. The camera itself switches off when nobody is watching">stop</button></div><div id="camfps"></div></div>
+      <div class="card" id="camwrap"><img id="camimg" alt="Live camera picture"><div id="cammsg">camera</div><div id="cambar"><button class="lb" id="camcfg" title="Focus, frame rate, exposure and picture settings">settings</button><button class="lb" id="camflip" title="Turn the picture upside down (for a camera mounted the other way up)">flip</button><button class="lb" id="camonoff" title="Stop or start the video. The camera itself switches off when nobody is watching">stop</button></div><div id="camfps"></div><div id="camset"></div></div>
+      <div id="sbar" title="Drag to make the camera or the 3D view bigger. Double-click for equal halves"><i></i></div>
       <div class="card" id="viewwrap"><canvas id="view"></canvas><div id="hint">drag to rotate &middot; wheel to zoom</div></div>
     </div></div>
     <div class="card" id="graphwrap">
@@ -491,7 +501,7 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>showTab(b.dat
 addEventListener("keydown",e=>{ if(e.target.tagName==="SELECT"||e.target.tagName==="INPUT"||e.ctrlKey||e.altKey||e.metaKey) return; if(TABIDS[e.key] && !PHONETABS[e.key]) showTab(e.key); });
 
 // ---------------------------------------------------------------- camera: the picture is only requested while it can be seen
-const vid={on:true,live:false,retry:0};
+const vid={on:true,live:false,retry:0,seen:-1e9};
 try{ vid.on=localStorage.getItem("pxhexCam")!=="off"; }catch(e){}
 function camVisible(){ return !document.hidden && $("camwrap").offsetParent!==null; }
 function camStop(msg){ if(vid.live){ vid.live=false; $("camimg").removeAttribute("src"); } $("camimg").style.display="none"; $("cammsg").style.display="flex"; $("cammsg").textContent=msg; }
@@ -500,18 +510,71 @@ function camUi(){
   if(document.documentElement.classList.contains("nocam")===has){ document.documentElement.classList.toggle("nocam",!has); dirty=true;
     if(!has&&(document.querySelector("#tabs button.on")||{dataset:{}}).dataset.tab==="cam") showTab("1"); }
   if(!has){ if(vid.live) camStop(""); return; }
-  $("camonoff").textContent=vid.on?"stop":"start"; $("camflip").style.display=vid.on?"":"none";
+  $("camonoff").textContent=vid.on?"stop":"start"; $("camflip").style.display=vid.on?"":"none"; camSetUi(c);
   $("camfps").textContent=vid.live&&c.fps?c.fps.toFixed(0)+" fps":"";
   if(!vid.on){ camStop("camera off"); return; }
   if(!camVisible()){ if(vid.live) camStop(""); return; }
   if(!vid.live){ if(performance.now()<vid.retry) return; vid.live=true; $("cammsg").textContent="starting the camera..."; $("camimg").src="/camera.mjpg?"+Date.now(); return; }
-  const show=c.fps>0; $("camimg").style.display=show?"block":"none"; $("cammsg").style.display=show?"none":"flex";
+  if(c.fps>0) vid.seen=performance.now();
+  const show=c.fps>0||(!c.error&&performance.now()-vid.seen<4000);      // the last picture stays while a new setting restarts the camera
+  $("camimg").style.display=show?"block":"none"; $("cammsg").style.display=show?"none":"flex";
   if(!show) $("cammsg").textContent=c.error||"starting the camera...";
 }
 $("camimg").onerror=()=>{ if(!vid.live) return; camStop("no picture, trying again..."); vid.retry=performance.now()+2000; };
 $("camonoff").onclick=()=>{ vid.on=!vid.on; try{ localStorage.setItem("pxhexCam",vid.on?"on":"off"); }catch(e){} camUi(); };
 $("camflip").onclick=()=>post({type:"cam_flip"});
+const CAMSET=[       // key, name, then [min,max,step,text] for a slider or [[value,text]...] for a menu
+  ["autofocus","focus",[[false,"manual"],[true,"automatic"]]],
+  ["lens","distance",0,10,0.1,v=>v<0.05?"far":v<1?(1/v).toFixed(1)+" m":(100/v).toFixed(0)+" cm"],
+  ["fps","frames/s",5,30,1,v=>v+""],
+  ["size","size",[["small","640 x 360"],["medium","960 x 540"],["large","1280 x 720"]]],
+  ["quality","quality",20,90,5,v=>v+" %"],
+  ["ev","exposure",-3,3,0.25,v=>(v>0?"+":"")+v.toFixed(2)],
+  ["exposure","motion",[["normal","normal"],["sport","fast (less blur, more grain)"]]],
+  ["shutter","shutter",[[0,"automatic"],[30,"1/30 s"],[60,"1/60 s"],[125,"1/125 s"],[250,"1/250 s"],[500,"1/500 s"],[1000,"1/1000 s"]]],
+  ["gain","gain",0,16,0.5,v=>v?"x"+Math.max(1,v):"auto"],
+  ["brightness","brightness",-0.5,0.5,0.05,v=>(v>0?"+":"")+v.toFixed(2)],
+  ["contrast","contrast",0,2,0.1,v=>v.toFixed(1)],
+  ["saturation","color",0,2,0.1,v=>v?v.toFixed(1):"b/w"],
+  ["sharpness","sharpness",0,4,0.25,v=>v.toFixed(2)],
+  ["awb","white bal.",[["auto","automatic"],["daylight","daylight"],["cloudy","cloudy"],["indoor","indoor"],["incandescent","incandescent"],["tungsten","tungsten"],["fluorescent","fluorescent"]]],
+];
+const camHeld={};                                                     // settings just changed here: ignore the old value for a moment
+for(const [k,name,...r] of CAMSET){
+  const l=document.createElement("label"), menu=Array.isArray(r[0]); l.className="s"; l.id="cs_"+k; l.append(name);
+  const e=document.createElement(menu?"select":"input"); e.id="c_"+k;
+  if(menu) r[0].forEach(([v,t],i)=>e.add(new Option(t,i))); else { e.type="range"; e.min=r[0]; e.max=r[1]; e.step=r[2]; }
+  l.append(e); const o=document.createElement("output"); if(!menu) l.append(o);
+  const val=()=>menu?r[0][+e.value][0]:+e.value;
+  e.oninput=()=>{ camHeld[k]=performance.now()+1500; if(!menu) o.textContent=r[3](+e.value); };
+  e.onchange=()=>{ camHeld[k]=performance.now()+1500; post({type:"cam_set",values:{[k]:val()}}); e.blur(); };
+  e.show=v=>{ if(document.activeElement===e||performance.now()<(camHeld[k]||0)) return; if(menu) e.value=r[0].findIndex(x=>x[0]===v); else { e.value=v; o.textContent=r[3](v); } };
+  $("camset").append(l);
+}
+{ const b=document.createElement("button"); b.className="lb"; b.textContent="reset settings"; b.style.marginTop="6px"; b.onclick=()=>post({type:"cam_reset"}); $("camset").append(b); }
+$("camcfg").onclick=()=>{ $("camcfg").classList.toggle("on",$("camset").classList.toggle("on")); if(st) camUi(); };
+function camSetUi(c){
+  $("camcfg").style.display=vid.on?"":"none"; if(!vid.on){ $("camset").classList.remove("on"); $("camcfg").classList.remove("on"); }
+  if(!c.set||!$("camset").classList.contains("on")) return;
+  for(const [k] of CAMSET) $("c_"+k).show(c.set[k]);
+  $("cs_lens").style.display=c.set.autofocus?"none":"";
+}
 document.addEventListener("visibilitychange",()=>{ if(st) camUi(); });
+// ---------------------------------------------------------------- the bar between the camera and the 3D view
+const split={c:0.5,r:0.5};                                            // the camera's share, side by side (c) and one above the other (r)
+try{ const s=JSON.parse(localStorage.getItem("pxhexSplit")||"{}"); for(const k in split) if(s[k]>=0.12&&s[k]<=0.88) split[k]=s[k]; }catch(e){}
+function splitSet(){ for(const k in split){ $("split").style.setProperty("--"+k+"1",(2*split[k]).toFixed(4)+"fr"); $("split").style.setProperty("--"+k+"2",(2-2*split[k]).toFixed(4)+"fr"); } dirty=true; }
+function splitSave(){ try{ localStorage.setItem("pxhexSplit",JSON.stringify(split)); }catch(e){} }
+splitSet();
+{ const bar=$("sbar"); let on=null;
+  const side=()=>getComputedStyle($("split")).gridTemplateColumns.trim().split(/\s+/).length>1;
+  bar.addEventListener("pointerdown",e=>{ on=e.pointerId; bar.setPointerCapture(on); bar.classList.add("on"); e.preventDefault(); });
+  bar.addEventListener("pointermove",e=>{ if(e.pointerId!==on) return; const b=$("split").getBoundingClientRect(), k=side()?"c":"r";
+    split[k]=clamp(k==="c"?(e.clientX-b.left)/b.width:(e.clientY-b.top)/b.height,0.12,0.88); splitSet(); });
+  const end=e=>{ if(e.pointerId!==on) return; on=null; bar.classList.remove("on"); splitSave(); };
+  bar.addEventListener("pointerup",end); bar.addEventListener("pointercancel",end);
+  bar.addEventListener("dblclick",()=>{ split[side()?"c":"r"]=0.5; splitSet(); splitSave(); });
+}
 // ---------------------------------------------------------------- IMU tab
 let imuTilt=false; try{ imuTilt=localStorage.getItem("pxhexTilt")==="1"; }catch(e){}
 $("i_tilt").checked=imuTilt;
@@ -756,7 +819,7 @@ function drawView(){
     tip=p=>{ const x=p[0]-b.x,y=p[1]-b.y,z=p[2]-b.z; return [M[0][0]*x+M[0][1]*y+M[0][2]*z+b.x, M[1][0]*x+M[1][1]*y+M[1][2]*z+b.y, M[2][0]*x+M[2][1]*y+M[2][2]*z+b.z]; };
   }
   const hex=hexOrder(), items=[];
-  const top=hex.map(h=>tip(bodyToF(R,b,[h[0],h[1],0]))), bot=hex.map(h=>tip(bodyToF(R,b,[h[0]*0.9,h[1]*0.9,-33])));
+  const top=hex.map(h=>tip(bodyToF(R,b,[h[0],h[1],0]))), bot=hex.map(h=>tip(bodyToF(R,b,[h[0]*0.9,h[1]*0.9,-(info.belly||33)])));
   // shadow
   c.fillStyle="#0d1015"; c.beginPath(); top.forEach((p,i)=>{const q=proj([p[0],p[1],0],W,H,dpr); i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}); c.closePath(); c.fill();
   const cen=proj(bodyToF(R,b,[0,0,-15]),W,H,dpr);
