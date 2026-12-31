@@ -47,10 +47,13 @@ DEFAULT_MAP = {
     "service": None,
     "wave":    None,
     "dance":   None,
+    "twist":   None,
+    "hula":    None,
+    "tap":     None,
 }
 AXIS_TARGETS = ("forward", "left", "turn", "pitch")
 PITCH_MAX_DEG = 10.0
-BUTTON_TARGETS = ("stand", "arm", "sit", "curl", "sky", "service", "wave", "dance", "estop")
+BUTTON_TARGETS = ("stand", "arm", "sit", "curl", "sky", "service", "wave", "dance", "twist", "hula", "tap", "estop")
 PROMPTS = {
     "forward": "Push the stick you want for WALKING FORWARD all the way forward and hold it",
     "left": "Push the stick you want for SIDESTEP all the way to the LEFT and hold it",
@@ -64,6 +67,9 @@ PROMPTS = {
     "service": "Press the button you want for SERVICE (legs straight out)",
     "wave": "Press the button you want for WAVE",
     "dance": "Press the button you want for DANCE",
+    "twist": "Press the button you want for TWIST",
+    "hula": "Press the button you want for HULA",
+    "tap": "Press the button you want for TAP",
     "estop": "Press the button you want for E-STOP",
 }
 LEARN_SECONDS = 15.0

@@ -4,7 +4,7 @@ from test_robot import new_robot, run, stand_up, joints_close, DT
 from test_curl import pose, until, D
 from test_hardware import make_driver, GEO
 from pxhex.kinematics import Geometry, BodyPose
-from pxhex.robot import CommandError, Robot, WAVE_LEG, WAVE_Q, DANCE_S, dance_offsets
+from pxhex.robot import CommandError, Robot, WAVE_LEG, WAVE_Q, DANCES, DANCE_S, dance_offsets, tap_lift
 import test_battery
 
 def feet_f(r, g):
@@ -12,7 +12,7 @@ def feet_f(r, g):
     p = r.pose_show or r.pose
     return dict((n, p.body_to_f(g.leg_to_body(n, g.fk_leg(r.q_cmd[n])["foot"]))) for n in g.leg_order)
 
-def play(r, g, secs=25.0):
+def play(r, g, secs=70.0):
     """Step until the show is over. Returns (seconds, fastest joint deg/s, highest foot per leg, largest slip of a planted foot)."""
     home = feet_f(r, g); prev = dict(r.q_cmd); n = 0; fast = 0.0; top = dict((k, 0.0) for k in home); slip = 0.0
     while r.show is not None and n * DT < secs:
@@ -34,13 +34,43 @@ class ShowTest(unittest.TestCase):
         run(r, 1.0); self.assertEqual(r.state, "STANDING"); self.assertTrue(joints_close(r.q_cmd, before, 0.1, g))
         run(r, 1.0, (0.5, 0, 0)); self.assertTrue(r.gait.moving)
 
-    def test_dance(self):
-        r, d, g = new_robot(); stand_up(r); before = dict(r.q_cmd); r.command({"type": "dance"}); secs, fast, top, slip = play(r, g)
-        self.assertAlmostEqual(secs, DANCE_S, delta=0.1); self.assertLess(fast, 120.0); self.assertLess(slip, 0.5); self.assertLess(max(top.values()), 0.5)
-        run(r, 1.0); self.assertTrue(joints_close(r.q_cmd, before, 0.1, g))
-        prev = dance_offsets(0.0)
-        for i in range(1, int(DANCE_S / 0.01)):
-            o = dance_offsets(i * 0.01); self.assertLess(max(abs(a - b) for a, b in zip(o, prev)), 1.0); prev = o
+    def test_dances_at_every_tempo(self):
+        for name in DANCES:
+            for tempo in (0.6, 1.0, 1.5):
+                r, d, g = new_robot(); stand_up(r); before = dict(r.q_cmd); r.command({"type": "tempo", "value": tempo}); r.command({"type": name}); secs, fast, top, slip = play(r, g)
+                self.assertLessEqual(secs, 60.6); self.assertGreater(secs, 59.0); self.assertLess(fast, 230.0, (name, tempo)); self.assertLess(slip, 0.5)
+                if name == "tap": self.assertTrue(all(24.0 < v < 25.5 for v in top.values()), top)
+                else: self.assertLess(max(top.values()), 0.5)
+                run(r, 1.0); self.assertTrue(joints_close(r.q_cmd, before, 0.1, g)); self.assertEqual(r.state, "STANDING")
+
+    def test_dances_are_continuous(self):
+        for name in DANCES:
+            prev = dance_offsets(name, 0.0); self.assertLess(max(map(abs, prev)), 1e-9)
+            for i in range(1, int(DANCE_S[name] / 0.01) + 1):
+                o = dance_offsets(name, i * 0.01); self.assertLess(max(abs(a - b) for a, b in zip(o, prev)), 1.6, (name, i)); prev = o
+            self.assertLess(max(map(abs, prev)), 1e-6)
+
+    def test_tempo_changes_while_dancing_and_is_limited(self):
+        r, d, g = new_robot(); stand_up(r); r.command({"type": "tempo", "value": 9}); self.assertEqual(r.tempo, 1.5); self.assertRaises(CommandError, r.command, {"type": "tempo", "value": "x"})
+        r.command({"type": "hula"}); run(r, 2.0); r.command({"type": "tempo", "value": 0.6}); secs, fast, top, slip = play(r, g); self.assertGreater(secs, 55.0); self.assertLess(fast, 230.0); self.assertEqual(r.snapshot()["tempo"], 0.6)
+
+    def test_tap_keeps_five_feet_down_and_stops_with_all_six_down(self):
+        for after in (0.3, 0.8, 1.13, 3.2, 7.7):
+            r, d, g = new_robot(); stand_up(r); r.command({"type": "tap"}); run(r, after); r.command({"type": "tap"}); n = 0; lifted = set()
+            while r.show is not None and n < 200:
+                r.step(DT); n += 1; f = feet_f(r, g); up = [k for k in f if f[k][2] > 0.3]; lifted.update(up); self.assertLessEqual(len(up), 1)
+            self.assertLess(n * DT, 1.6); self.assertLessEqual(len(lifted), 1); self.assertTrue(all(abs(p[2]) < 0.3 for p in feet_f(r, g).values()))
+
+    def test_a_dropped_leg_is_lifted_slowly(self):
+        import math as m
+        for start, slowest in ((None, 0.95), (m.radians(54.0), 3.0)):
+            r, d, g = new_robot()
+            if start is not None: d.actual["left_front"] = (0.0, start, m.radians(58.0)); run(r, 0.1)
+            r.command({"type": "stand"}); self.assertLess(r.tr["dur"], slowest); prev = dict(r.q_cmd); fast = 0.0; up = r.tr
+            while r.tr is up:
+                r.step(DT); fast = max(fast, max(abs(a - b) / DT for k in prev for a, b in zip(prev[k], r.q_cmd[k]))); prev = dict(r.q_cmd)
+            self.assertLess(D(fast), 95.0)
+            self.assertTrue(until(r, "STANDING", 20))
 
     def test_joint_limits_and_balance_of_the_wave(self):
         g = Geometry(CFG)
@@ -53,14 +83,17 @@ class ShowTest(unittest.TestCase):
     def test_every_height_and_tilt_fits_or_is_refused_never_faults(self):
         for z in (50, 70, 95, 110):
             for ro, pi in ((0, 0), (10, 0), (0, 10), (0, -10)):
-                for name in ("wave", "dance"):
+                for name in ("wave",) + DANCES:
                     r, d, g = new_robot(); stand_up(r)
                     try: r.command({"type": "pose", "height": z, "roll": ro, "pitch": pi})
                     except CommandError: continue
                     run(r, 3.0)
                     try: r.command({"type": name})
                     except CommandError as e: self.assertIn("does not fit", str(e)); continue
-                    play(r, g); self.assertIsNone(r.show); self.assertEqual(r.state, "STANDING"); self.assertIsNone(r.ik_message)
+                    if name in DANCES:            # once through, then stop it
+                        run(r, DANCE_S[name] + 1.0); self.assertEqual(r.show["name"], name); r.command({"type": name}); self.assertLess(play(r, g)[0], 2.0)
+                    else: play(r, g)
+                    self.assertIsNone(r.show); self.assertEqual(r.state, "STANDING"); self.assertIsNone(r.ik_message)
                     self.assertFalse(any("unreachable" in x for x in r.notes), r.notes)
 
     def test_stop_puts_the_foot_down_first(self):

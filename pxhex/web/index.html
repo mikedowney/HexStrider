@@ -172,6 +172,10 @@ html.phone #tabs button[data-tab="1"]{order:-2}
 html.phone #tabs button[data-tab="7"]{order:-1}
 .pose{display:grid;grid-template-columns:92px 1fr;gap:4px 12px;align-items:center;margin:0 0 12px}
 .pose button{min-height:46px;font-size:15px;line-height:1.2;padding-left:4px;padding-right:4px}
+.dances{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 8px}
+.dances button{min-height:46px;font-size:14px;padding:0 2px}
+.dances button.now{opacity:1;border-color:var(--ok);color:var(--ok)}
+.dtempo{margin:0 0 6px} .dnote{font-size:12px;line-height:1.4;color:var(--dim);margin:0 0 12px}
 .pose span{font-size:12px;line-height:1.4;color:var(--dim)}
 .pose.now button{opacity:1;border-color:var(--ok);color:var(--ok)}
 html.phone .tp,html.phone #viewwrap,html.phone #camwrap,html.phone #graphwrap{margin-top:-7px;min-height:0;height:auto}
@@ -311,7 +315,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
         <div id="gplearn" style="display:none">
           <div style="margin:6px 0 3px">Set up the pad (click one, then move that stick / press that button):</div>
           <button class="lb" data-t="forward">forward</button><button class="lb" data-t="left">sidestep</button><button class="lb" data-t="turn">turn</button><button class="lb" data-t="pitch">pitch</button>
-          <button class="lb" data-t="stand">stand</button><button class="lb" data-t="arm">enable motion</button><button class="lb" data-t="sit">sit</button><button class="lb" data-t="curl">curl and sleep</button><button class="lb" data-t="sky">sky</button><button class="lb" data-t="service">service</button><button class="lb" data-t="wave">wave</button><button class="lb" data-t="dance">dance</button><button class="lb" data-t="estop">E-STOP</button>
+          <button class="lb" data-t="stand">stand</button><button class="lb" data-t="arm">enable motion</button><button class="lb" data-t="sit">sit</button><button class="lb" data-t="curl">curl and sleep</button><button class="lb" data-t="sky">sky</button><button class="lb" data-t="service">service</button><button class="lb" data-t="wave">wave</button><button class="lb" data-t="dance">dance</button><button class="lb" data-t="twist">twist</button><button class="lb" data-t="hula">hula</button><button class="lb" data-t="tap">tap</button><button class="lb" data-t="estop">E-STOP</button>
           <button class="lb" data-t="reset">reset</button>
           <div id="gpprompt" style="color:var(--text);margin-top:4px"></div>
         </div>
@@ -332,7 +336,9 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
       <div class="pose" id="p_sky"><button id="sky">Sky</button><span>All legs straight up, belly on the floor. The legs swing out wide first: keep about 40 cm clear around the robot's center.</span></div>
       <div class="pose" id="p_service"><button id="service">Service</button><span>Legs straight out to the sides and held there, to reach screws, horns and cables. Needs about 40 cm clear around the robot's center.</span></div>
       <div class="pose" id="p_wave"><button id="wave">Wave</button><span>From standing: leans away, lifts the right front leg and waves. Press again to stop.</span></div>
-      <div class="pose" id="p_dance"><button id="dance">Dance</button><span>From standing: 15 seconds of swaying, circling and dipping with all feet planted. Press again to stop.</span></div>
+      <div class="dances"><button id="dance" title="Sway, circles and dips">Dance</button><button id="twist" title="Quick twists: level, low and leaning back">Twist</button><button id="hula" title="The body tilts round and round">Hula</button><button id="tap" title="The feet tap one after the other">Tap</button></div>
+      <label class="s dtempo">tempo<input type="range" id="tempo" min="0.6" max="1.5" step="0.05" value="1"><output id="tempoo">1.00</output></label>
+      <div class="dnote">Dances: from standing. They repeat for up to a minute; press again to stop. The feet stay down, except in Tap, which lifts one at a time.</div>
       <div id="posehint" style="font-size:12px;line-height:1.4"></div>
     </div>
     <div class="card tp" id="tp9">
@@ -475,7 +481,9 @@ $("sky").onclick = () => { if(onStand()||skyOk||confirm("Sky swings all six legs
 let svcOk=false;
 $("service").onclick = () => { if(onStand()||svcOk||confirm("Service stretches all six legs straight out.\n\nIs there about 40 cm clear around the robot's center, with nobody's fingers near the legs?")){ if(!onStand()) svcOk=true; post({type:"service"}); } };
 $("wave").onclick = () => post({type:"wave"});
-$("dance").onclick = () => post({type:"dance"});
+["dance","twist","hula","tap"].forEach(k=>{ $(k).onclick=()=>post({type:k}); });
+let tmpT=-1e9;
+$("tempo").oninput = e => { tmpT=performance.now(); $("tempoo").textContent=(+e.target.value).toFixed(2); post({type:"tempo",value:+e.target.value},true); };
 $("estop").onclick = () => post({type:"estop"});
 $("estop2").onclick = () => post({type:"estop"});
 $("clear").onclick = () => post({type:"clear"});
@@ -798,10 +806,11 @@ function ui(){
   $("stand").disabled=!(st.state==="SLEEP"||posed)||locked; $("sit").disabled=!(standing||((posed||folding)&&!locked))||st.sit_pending;
   const free=st.state==="STANDING"&&!st.settling&&!st.autotrim&&!st.show&&!st.sit_pending, air=free&&onStand();
   [["curl","CURLED"],["sky","SKY"],["service","SERVICE"]].forEach(([k,s])=>{ $(k).disabled=!(st.state==="SLEEP"||(posed&&st.state!==s)||air||(k==="curl"&&st.asleep))||locked; $("p_"+k).classList.toggle("now",st.state===s); });
-  ["wave","dance"].forEach(k=>{ const on=st.show===k; $(k).disabled=!(on||(free&&!st.low_v))||locked; const t=on?"Stop":k==="wave"?"Wave":"Dance"; if($(k).textContent!==t) $(k).textContent=t; $("p_"+k).classList.toggle("now",on); });
+  if(st.tempo!==undefined&&performance.now()-tmpT>1200&&Math.abs(+$("tempo").value-st.tempo)>0.01){ $("tempo").value=st.tempo; $("tempoo").textContent=st.tempo.toFixed(2); }
+  ["wave","dance","twist","hula","tap"].forEach(k=>{ const on=st.show===k; $(k).disabled=!(on||(free&&!st.low_v))||locked; const t=on?"Stop":k[0].toUpperCase()+k.slice(1); if($(k).textContent!==t) $(k).textContent=t; (k==="wave"?$("p_wave"):$(k)).classList.toggle("now",on); });
   $("lowv").style.display=st.low_v?"flex":"none"; if(st.low_v) $("lowvt").textContent="Low voltage ("+st.low_v.min_v.toFixed(1)+" V): speed limited to "+st.low_v.speed.toFixed(2);
   if(st.speed_set!==undefined&&performance.now()-spdT>1200&&Math.abs(+$("speed").value-st.speed_set)>0.02){ $("speed").value=st.speed_set; speedText(st.speed_set); }
-  { const t=locked?"Motion is locked: press YES first.":st.state==="FAULT"?"Clear the fault first.":st.show?"Moving the stick also stops it.":st.low_v&&standing?"Low voltage: lift the speed limit in the Body tab before Wave or Dance.":air?"On the stand: choose a pose.":standing?(onStand()?"Stop walking, then choose a pose.":"Wave and Dance work from here. For the others press Sit first."):st.state==="RISING"?"Standing up...":st.state==="SITTING"?"Sitting down...":folding?"Moving...":st.asleep?(st.curl_loose?"Asleep, but a leg has moved. Press Curl and sleep again to tuck it in.":"Asleep: the servos are off. Sit or Stand wakes it."):posed?"Sit or Stand brings the legs back.":onStand()?"On the stand: choose a pose.":"Choose a pose. Wave and Dance need the robot standing."; if($("posehint").textContent!==t) $("posehint").textContent=t; }
+  { const t=locked?"Motion is locked: press YES first.":st.state==="FAULT"?"Clear the fault first.":st.show?"Moving the stick also stops it.":st.low_v&&standing?"Low voltage: lift the speed limit in the Body tab before Wave or a dance.":air?"On the stand: choose a pose.":standing?(onStand()?"Stop walking, then choose a pose.":"Wave and the dances work from here. For the others press Sit first."):st.state==="RISING"?"Standing up...":st.state==="SITTING"?"Sitting down...":folding?"Moving...":st.asleep?(st.curl_loose?"Asleep, but a leg has moved. Press Curl and sleep again to tuck it in.":"Asleep: the servos are off. Sit or Stand wakes it."):posed?"Sit or Stand brings the legs back.":onStand()?"On the stand: choose a pose.":"Choose a pose. Wave and the dances need the robot standing."; if($("posehint").textContent!==t) $("posehint").textContent=t; }
   $("clear").style.display=st.state==="FAULT"?"inline-block":"none";
   $("gait").disabled=(st.state==="WALKING"); if(document.activeElement!==$("gait")) $("gait").value=st.gait;
   ["height","roll","pitch","yaw","level"].forEach(k=>$(k).disabled=!standing||!!st.show);

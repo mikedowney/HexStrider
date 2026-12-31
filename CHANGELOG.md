@@ -260,4 +260,10 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 
 - Curl is now called **Curl and sleep**: two seconds after the legs are folded the servos switch off (`pose.curl_sleep_s`, 0 keeps them on). Holding the curl took about 1.8 A. Sit, Stand and the other poses wake it, starting from where the legs are. If a leg has been knocked out of the curl the Poses tab says so, and pressing the button again tucks it back in.
 - The feet are lifted more gently when they re-plant after standing up (`settle.up_s` 0.5, was 0.35). The old lift drew about 4.5 A for a moment and pulled a 3 A bench supply down to 9.3 V. Standing up takes about 0.6 seconds longer.
-- Checked on the robot on its stand (2026-12-31): Sky, Service, Stand from Service, Wave, Dance, Sit, Curl and sleep. Wave and Dance have not been checked on the floor yet, and the low-voltage limit only in the simulator.
+- Checked on the robot (2026-12-31): all poses, Wave and Dance on the stand; Wave and Dance also on the floor on battery. The low-voltage limit has been checked in the simulator only.
+
+## 0.6.11 - more dances, gentler start from dropped legs
+
+- **Dance** is 1.6 times faster, and there are three new ones: **Twist** (quick twists, level, low and leaning back), **Hula** (the tilt runs around in a circle) and **Tap** (the feet tap one after the other; five are always down). A **tempo** slider in the Poses tab goes from 0.6 to 1.5 and works while the robot dances. A dance now repeats until you press its button again, move the stick or press Sit, or for one minute.
+- Standing up with a leg that has dropped (after E-STOP, for example) lifts that leg at no more than 60 degrees per second on average (`rise.up_dps`). It used to take 0.9 seconds whatever the distance, up to 265 degrees per second. Standing up from sitting is unchanged.
+- Checked on the robot on the floor, on battery (2026-12-31): Dance from tempo 1.0 to 1.5, Twist, Hula and Tap at 1.5. The joints made 74 to 97 % of the commanded movement. Hula at 1.5 is the hardest: 1.39 A in one femur, where a dance is stopped at 1.6 A. The slow lift of a dropped leg has been checked in the simulator only.

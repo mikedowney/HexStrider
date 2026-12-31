@@ -166,6 +166,7 @@
     "staged": true,
     "lift_mm": 10.0,
     "up_s": 0.9,
+    "up_dps": 60,
     "center_s": 0.4,
     "down_s": 0.6,
     "push_s": 2.0,

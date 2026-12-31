@@ -27,27 +27,54 @@ STATES = ("SLEEP", "RISING", "STANDING", "SITTING", "CURLING", "CURLED", "RAISIN
 FOLDS = {"curl": ("CURLING", "CURLED"), "sky": ("RAISING", "SKY"), "service": ("SPREADING", "SERVICE")}   # pose name: (state while moving, state when there)
 FOLDING = tuple(v[0] for v in FOLDS.values())
 FOLDED = tuple(v[1] for v in FOLDS.values())
-SHOWS = ("wave", "dance")                      # little shows from standing; they end standing
+DANCES = ("dance", "twist", "hula", "tap")
+SHOWS = ("wave",) + DANCES                     # little shows from standing; they end standing
 WAVE_LEG = "right_front"
 WAVE_Q = tuple(math.radians(v) for v in (0.0, -70.0, -5.0))        # the waving leg, raised: foot about 120 mm above the hips
 WAVE_SHIFT = (-20.0, 12.0)                     # the body first moves away from the waving leg, mm
-DANCE_S = 14.4
 
 def _smooth(s):
     s = max(0.0, min(1.0, s))
     return s * s * (3.0 - 2.0 * s)
 
-def dance_offsets(t):
-    """Body offsets (x, y, z mm, roll, pitch, yaw deg) at time t of the dance: sway, circles, then dips with a twist. All feet stay planted."""
-    part = DANCE_S / 3.0
-    k = min(2, int(max(0.0, t) / part)); u = t - k * part
-    w = _smooth(min(u, part - u) / 0.8)
-    a = 2.0 * math.pi * 0.625 * u              # three beats per part
-    if k == 0:
-        return (0.0, 18.0 * w * math.sin(a), 0.0, 5.0 * w * math.sin(a), 0.0, 0.0)
-    if k == 1:
-        return (18.0 * w * math.cos(a), 18.0 * w * math.sin(a), 0.0, 0.0, 0.0, 6.0 * w * math.sin(a))
-    return (0.0, 0.0, -14.0 * w * (0.5 - 0.5 * math.cos(a)), 0.0, 4.0 * w * math.sin(a), 10.0 * w * math.sin(a / 2.0))
+TAP_ORDER = ("left_front", "right_front", "left_middle", "right_middle", "left_back", "right_back",            # side to side ...
+             "left_front", "right_front", "left_middle", "right_middle", "left_back", "right_back",
+             "left_front", "left_middle", "left_back", "right_back", "right_middle", "right_front",             # ... then once around, twice
+             "left_front", "left_middle", "left_back", "right_back", "right_middle", "right_front")
+TAP_S, TAP_MM = 0.5, 25.0                      # one foot up and down again
+DANCE_S = {"dance": 12.0, "twist": 12.0, "hula": 10.0, "tap": TAP_S * len(TAP_ORDER) + 1.0}         # seconds at tempo 1, then it starts over
+DANCE_MAX_S = 60.0                             # a dance repeats until it is stopped, or for this long
+
+def dance_offsets(name, t):
+    """Body offsets (x, y, z mm, roll, pitch, yaw deg) at time t of a dance. One beat = 1 s at tempo 1."""
+    def bar(parts):                            # which part, its phase, and a window that is zero at both ends of the part
+        part = DANCE_S[name] / parts
+        k = max(0, min(parts - 1, int(t / part))); u = max(0.0, min(part, t - k * part))
+        return k, 2.0 * math.pi * u, _smooth(min(u, part - u) / 0.7)
+    sin, cos = math.sin, math.cos
+    if name == "dance":                        # sway, circles, dips with a slow twist
+        k, a, w = bar(3)
+        if k == 0:
+            return (0.0, 18.0 * w * sin(a), 0.0, 5.0 * w * sin(a), 0.0, 0.0)
+        if k == 1:
+            return (18.0 * w * cos(a), 18.0 * w * sin(a), 0.0, 0.0, 0.0, 6.0 * w * sin(a))
+        return (0.0, 0.0, -14.0 * w * (0.5 - 0.5 * cos(a)), 0.0, 4.0 * w * sin(a), 10.0 * w * sin(a / 2.0))
+    if name == "twist":                        # quick twists: level, going down, leaning back
+        k, a, w = bar(3)
+        return (0.0, 0.0, -16.0 * w if k == 1 else 0.0, 0.0, (0.0, 0.0, -6.0)[k] * w, 9.0 * w * sin(a))
+    if name == "hula":                         # the tilt runs around in a circle, then the other way
+        k, a, w = bar(2); d = 1.0 if k == 0 else -1.0
+        return (-10.0 * w * cos(a), 10.0 * d * w * sin(a), 0.0, 6.0 * d * w * sin(a), 6.0 * w * cos(a), 0.0)
+    w = _smooth(min(t, DANCE_S[name] - t) / 0.7)      # tap: a small bounce under the feet
+    return (0.0, 0.0, -5.0 * w * (0.5 - 0.5 * cos(2.0 * math.pi * t)), 0.0, 0.0, 0.0)
+
+def tap_lift(t):
+    """(index, leg, height mm) of the foot that is in the air at time t of the tap dance, or None."""
+    u = t - 0.5
+    k = int(u / TAP_S) if u >= 0.0 else -1
+    if not 0 <= k < len(TAP_ORDER):
+        return None
+    return k, TAP_ORDER[k], TAP_MM * math.sin(math.pi * (u - k * TAP_S) / TAP_S) ** 2
 
 def _finite(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
@@ -81,6 +108,7 @@ class Robot(object):
         self.lowv = None               # lowest voltage seen since the limit came on, or None
         self._lowv_n = 0
         self.show = None               # wave or dance in progress (state STANDING)
+        self.tempo = 1.0               # speed of the dances, 0.6 - 1.5
         self.pose_show = None
         self.battery = BatteryEstimator(cfg.get("battery"))
         self.rec = None
@@ -93,6 +121,7 @@ class Robot(object):
         rc = cfg.get("rise", {})
         self.rise_staged = bool(rc.get("staged", True))
         self.rise_lift = float(rc.get("lift_mm", 10.0))            # how far the feet are lifted off the floor before they are put down again
+        self.rise_up_dps = float(rc.get("up_dps", 60.0))           # ... but no faster than this on average: a leg that has dropped has far to go
         self.rise_up_s = float(rc.get("up_s", 0.9))                # 1. pull the legs in (feet off the floor)
         self.rise_center_s = float(rc.get("center_s", 0.4))        # 2. centre the coxas
         self.rise_down_s = float(rc.get("down_s", 0.6))            # 3. put the feet on the floor
@@ -238,6 +267,11 @@ class Robot(object):
                 return self.cmd_sit()
             if kind in FOLDS:
                 return self.cmd_fold(kind)
+            if kind == "tempo":
+                if not _finite(msg.get("value")):
+                    raise CommandError("tempo must be a number")
+                self.tempo = _clamp(float(msg["value"]), 0.6, 1.5)
+                return "ok"
             if kind in SHOWS:
                 return self.cmd_show(kind)
             if kind == "low_voltage_clear":
@@ -533,7 +567,8 @@ class Robot(object):
         if plan:
             self.push_plan = plan
             q_up = dict((n, (self.q_cmd[n][0], plan["q_lift"][n][1], plan["q_lift"][n][2])) for n in self.geo.leg_order)
-            self._begin(q_up, "UP", self.rise_up_s)
+            far = max(abs(a - b) for n in self.geo.leg_order for a, b in zip(self.q_cmd[n], q_up[n]))
+            self._begin(q_up, "UP", max(self.rise_up_s, math.degrees(far) / self.rise_up_dps))
             self._note("standing up: legs pulled in, coxas centred, feet put down, then the body rises")
         else:
             self._begin(target, "RISING")
@@ -657,9 +692,9 @@ class Robot(object):
             raise CommandError("%s does not fit from this body position: press Reset body pose first" % name)
         self.cmd = (0.0, 0.0, 0.0)
         self.pose_target = self.pose.copy()
-        self.show = {"name": name, "t": 0.0, "amp": amp, "body": 0.0, "leg": 0.0, "swing": 0.0, "stop": False, "over": 0.0}
-        self._note({"wave": "waving hello", "dance": "dancing"}[name] + (" (smaller moves: %d%%)" % round(amp * 100) if amp < 1.0 else ""))
-        return {"wave": "waving", "dance": "dancing"}[name]
+        self.show = {"name": name, "t": 0.0, "amp": amp, "body": 0.0, "leg": 0.0, "swing": 0.0, "stop": False, "over": 0.0, "last": None, "rate": self.tempo, "run": 0.0}
+        self._note(("waving hello" if name == "wave" else "dancing" if name == "dance" else "dancing: " + name) + (" (smaller moves: %d%%)" % round(amp * 100) if amp < 1.0 else ""))
+        return "waving" if name == "wave" else "dancing"
 
     def _show_stop(self):
         if self.show is not None:
@@ -667,8 +702,8 @@ class Robot(object):
 
     def _show_pose(self, name, t, amp, body):
         p = self.pose.copy()
-        if name == "dance":
-            x, y, z, ro, pi, ya = dance_offsets(t)
+        if name in DANCES:
+            x, y, z, ro, pi, ya = dance_offsets(name, t)
         else:
             x, y, z, ro, pi, ya = WAVE_SHIFT + (0.0, 0.0, 0.0, 0.0)
         k = amp * _smooth(body)
@@ -679,16 +714,20 @@ class Robot(object):
 
     def _show_fits(self, name, amp):
         feet = dict((n, tuple(a + b for a, b in zip(self.geo.home_foot(n), (0.0, 0.0, self.trim[n])))) for n in self.geo.leg_order)
-        steps = [(i * 0.05, 1.0) for i in range(int(DANCE_S / 0.05) + 1)] if name == "dance" else [(0.0, i / 10.0) for i in range(11)]
+        steps = [(i * 0.05, 1.0) for i in range(int(DANCE_S[name] / 0.05) + 1)] if name in DANCES else [(0.0, i / 10.0) for i in range(11)]
         try:
             for t, body in steps:
-                self._solve(feet, self._show_pose(name, t, amp, body))
+                f, tap = feet, tap_lift(t) if name == "tap" else None
+                if tap:
+                    x, y, z = feet[tap[1]]
+                    f = dict(feet); f[tap[1]] = (x, y, z + amp * tap[2])
+                self._solve(f, self._show_pose(name, t, amp, body))
         except IKError:
             return False
         return True
 
     def _show_step(self, dt):
-        """Advance the show one tick. Dance: only the body moves. Wave: body away from the leg, leg up, swing, leg down, body back;
+        """Advance the show one tick. Dances: the body moves over planted feet; tap also lifts one foot at a time. Wave: body away from the leg, leg up, swing, leg down, body back;
         a stop runs the same way back from wherever it is, so the foot is always put down before the weight returns."""
         sh = self.show
         cur = self._femur_ma()
@@ -697,10 +736,18 @@ class Robot(object):
             sh["stop"] = True; self._note("%s stopped: a femur drew more than %d mA" % (sh["name"], self.at_abort_ma))
         def go(key, up, secs):
             sh[key] = max(0.0, min(1.0, sh[key] + (dt if up else -dt) / secs))
-        if sh["name"] == "dance":
-            sh["t"] = min(DANCE_S, sh["t"] + dt)
-            go("body", not sh["stop"], 0.8)
-            done = sh["t"] >= DANCE_S or (sh["stop"] and sh["body"] <= 0.0)
+        if sh["name"] in DANCES:
+            end = DANCE_S[sh["name"]]
+            sh["run"] += dt
+            if sh["run"] >= DANCE_MAX_S - 1.0:
+                sh["stop"] = True                      # the last second is for coming to rest
+            sh["rate"] += max(-dt, min(dt, self.tempo - sh["rate"]))
+            if sh["name"] == "tap" and sh["stop"] and sh["last"] is None:
+                tap = tap_lift(sh["t"]); sh["last"] = tap[0] if tap else -1        # finish the tap in progress, then no more
+            sh["t"] = (sh["t"] + dt * sh["rate"]) % end    # every dance starts and ends at rest, so it can start over
+            down = self._tap(sh) is None
+            go("body", not (sh["stop"] and down), 0.8)
+            done = sh["stop"] and down and sh["body"] <= 0.0
         else:
             if sh["leg"] >= 1.0:
                 sh["t"] += dt
@@ -713,6 +760,11 @@ class Robot(object):
             done = back and sh["body"] <= 0.0 and sh["leg"] <= 0.0
         if done:
             self._note("%s finished" % sh["name"]); self.show = None
+
+    def _tap(self, sh):
+        """The foot the tap dance holds in the air now: (index, leg, mm), or None."""
+        tap = tap_lift(sh["t"]) if sh["name"] == "tap" else None
+        return tap if tap and (sh["last"] is None or tap[0] == sh["last"]) else None
 
     def _wave_joints(self, q):
         """The waving leg: from where the foot stands (q) to the raised pose, plus the swing."""
@@ -1231,6 +1283,11 @@ class Robot(object):
         self.pose_show = self._show_pose(sh["name"], sh["t"], sh["amp"], sh["body"]) if sh else None
         if sh and sh["leg"] > 0.0:
             stance = dict(stance); stance[WAVE_LEG] = False
+        tap = self._tap(sh) if sh else None
+        if tap:
+            x, y, z = feet[tap[1]]
+            feet = dict(feet); feet[tap[1]] = (x, y, z + sh["amp"] * tap[2])
+            stance = dict(stance); stance[tap[1]] = False
         self._update_speed(dt, feet, stance)
         try:
             q = self._solve(feet, self.pose_show or self.pose)
@@ -1343,7 +1400,7 @@ class Robot(object):
                     warns.append("battery low: about %d%%" % bat["pct"])
             walking = self.state == "STANDING" and self.gait.moving
             return {"t": round(self.t, 2), "state": "WALKING" if walking else self.state, "fault": self.fault,
-                    "torque": self.torque_on, "asleep": self.state == "CURLED" and not self.torque_on, "curl_loose": self.state == "CURLED" and self.curl_loose, "gait": self.gait.name, "speed_set": round(self.gait.speed, 2), "show": self.show["name"] if self.show else None,
+                    "torque": self.torque_on, "asleep": self.state == "CURLED" and not self.torque_on, "curl_loose": self.state == "CURLED" and self.curl_loose, "gait": self.gait.name, "speed_set": round(self.gait.speed, 2), "show": self.show["name"] if self.show else None, "tempo": round(self.tempo, 2),
                     "low_v": None if self.lowv is None else {"min_v": round(self.lowv, 1), "speed": self.lowv_speed},
                     "cmd": list(self.cmd), "watchdog_age": round(min(99.0, self.t - self.cmd_time), 2),
                     "phase": round(self.gait.phase, 3), "stride": [round(v, 1) for v in self.gait.stride],
