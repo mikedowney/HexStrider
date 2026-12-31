@@ -227,3 +227,10 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 ## 0.6.4 - horizon on the camera picture
 
 - The IMU's artificial horizon is drawn, half transparent, in the bottom right corner of the camera picture. Switch it off in the **Camera Settings** tab; the browser remembers it. The browser draws it, so the Pi has no extra work. It disappears when the IMU sends no data. The picture may lag a little behind the horizon.
+
+## 0.6.5 - walking robot on the camera picture, heading in the horizon
+
+- The 3D robot is also drawn over the bottom left corner of the camera picture, seen from behind so that it faces the way the camera looks. A tick box in the **Camera Settings** tab switches it off.
+- The heading is shown in the middle of the artificial horizon, in the IMU tab and on the picture.
+- **Hide on camera / Show on camera** button in the IMU tab for the horizon on the picture.
+- The frame rate moved to the top left corner of the picture.

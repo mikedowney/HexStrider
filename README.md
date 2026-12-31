@@ -20,7 +20,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
 - **Web interface** on port 8080: touch joysticks, keyboard control, a live 3D model of the robot, a supply voltage and current graph with a battery estimate, a table of all 18 servos (position, error, current, temperature), an event log and a walk recorder. It fits one screen and has a phone layout.
 - **Gamepad**: a Bluetooth PS4 pad paired with the Pi, read directly from `/dev/input/js0`. Buttons can be re-mapped from the page.
 - **Live camera** (Raspberry Pi camera, tested with Camera Module 3 Wide) next to the 3D view, or in its own tab on a phone. It runs only while someone is watching. Focus, frame rate, size, exposure, shutter, gain, color and white balance can be set on the page.
-- **IMU tab** (BNO085): artificial horizon, roll, pitch and relative heading, an option to tilt the 3D robot with it, and a small horizon over the camera picture. Display only for now.
+- **IMU tab** (BNO085): artificial horizon, roll, pitch and relative heading, an option to tilt the 3D robot with it, and a small horizon with the heading over the camera picture. Display only for now.
 - **Three gaits**: tripod, ripple and wave, with adjustable speed, body height, roll, pitch and yaw.
 - **Poses**: Stand, Sit (belly on the floor), Curl (legs tucked in tight, for a robot on its stand or being carried) and Sky (all six legs straight up).
 - **Stand-up and sit-down** sequences that start from the measured joint positions, then re-plant the feet and balance the load across the six femur servos using their current readings.

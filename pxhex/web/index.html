@@ -51,8 +51,8 @@ html.nocam #camwrap,html.nocam #sbar{display:none}
 #camset label.s{grid-template-columns:74px 1fr 52px;margin:2px 0}
 #camset label.s output{text-align:right}
 #camset select{grid-column:2/4;min-height:30px;padding:2px 6px}
-#camfps{position:absolute;left:10px;bottom:8px;font-size:11px;color:#cfd6df;text-shadow:0 0 3px #000;pointer-events:none}
-#hud{position:absolute;display:none;pointer-events:none}
+#camfps{position:absolute;left:10px;top:8px;font-size:11px;color:#cfd6df;text-shadow:0 0 3px #000;pointer-events:none}
+#hud,#hud3d{position:absolute;display:none;pointer-events:none}
 #horizon{display:block;width:min(100%,240px);height:auto;aspect-ratio:1;margin:0 auto 8px;touch-action:auto}
 #imunum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin-bottom:8px}
 #imunum div{background:var(--panel2);border-radius:6px;padding:5px 2px;font-size:11px;color:var(--dim)}
@@ -262,7 +262,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
 <main>
   <div class="col">
     <div id="views"><div id="split">
-      <div class="card" id="camwrap"><img id="camimg" alt="Live camera picture"><div id="cammsg">camera</div><div id="camfps"></div><canvas id="hud"></canvas></div>
+      <div class="card" id="camwrap"><img id="camimg" alt="Live camera picture"><div id="cammsg">camera</div><div id="camfps"></div><canvas id="hud3d"></canvas><canvas id="hud"></canvas></div>
       <div id="sbar" title="Drag to make the camera or the 3D view bigger. Double-click for equal halves"><i></i></div>
       <div class="card" id="viewwrap"><canvas id="view"></canvas><div id="hint">drag to rotate &middot; wheel to zoom</div></div>
     </div></div>
@@ -331,14 +331,15 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
     <div class="card tp" id="tp9">
       <h2>Camera settings</h2>
       <div id="cambar"><button id="camonoff" title="Stop or start the video on this screen">stop</button><button id="camflip" title="Turn the picture upside down (for a camera mounted the other way up)">flip</button></div>
-      <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:8px"><input type="checkbox" id="hudon">artificial horizon on the picture</label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:6px"><input type="checkbox" id="hudon">artificial horizon on the picture</label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:12px;margin-bottom:8px"><input type="checkbox" id="hud3don">walking robot on the picture</label>
       <div id="camset"></div>
     </div>
     <div class="card tp" id="tp7">
       <h2>IMU</h2>
       <canvas id="horizon"></canvas>
       <div id="imunum"><div><b id="i_r">--</b>roll</div><div><b id="i_p">--</b>pitch</div><div><b id="i_h">--</b>heading</div></div>
-      <div class="row" style="margin-bottom:6px"><button id="i_level" title="Store the present position as level. Do this with the robot's body level and still">Set level</button><button id="i_zero" title="Make the present direction zero. The heading is relative and drifts slowly">Zero heading</button></div>
+      <div class="row" style="margin-bottom:6px"><button id="i_level" title="Store the present position as level. Do this with the robot's body level and still">Set level</button><button id="i_zero" title="Make the present direction zero. The heading is relative and drifts slowly">Zero heading</button><button id="i_hud" title="Show or hide this horizon in the corner of the camera picture"></button></div>
       <label class="s" style="grid-template-columns:1fr auto;margin-bottom:6px">The board's X arrow points to the robot's<select id="i_face"><option value="0">front</option><option value="90">left</option><option value="180">back</option><option value="270">right</option></select></label>
       <label style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--dim)"><input type="checkbox" id="i_tilt">tilt the 3D robot with the IMU</label>
       <div id="i_info" style="font-size:11px;color:var(--dim);margin-top:8px"></div>
@@ -615,16 +616,28 @@ function imuUi(){
   if(m&&document.activeElement!==$("i_face")) $("i_face").value=m.facing;
   $("i_info").textContent=!m?"No IMU here (it is read only on the real robot).":!ok?"No data: "+m.error:"roll + = left side up, pitch + = nose down, heading + = turned left. "+m.hz+" readings/s, "+(m.leveled?"level is set":"level is not set yet")+". Display only: the robot does not react to it.";
 }
-// The horizon over the bottom right corner of the picture itself, not of the black area around it. Hidden without a picture or IMU data.
-let hudOn=true; try{ hudOn=localStorage.getItem("pxhexHud")!=="off"; }catch(e){}
-$("hudon").checked=hudOn;
-$("hudon").onchange=e=>{ hudOn=e.target.checked; try{ localStorage.setItem("pxhexHud",hudOn?"on":"off"); }catch(x){} dirty=true; };
+// Over the picture: the robot in the bottom left corner, the horizon in the bottom right. They sit on the picture itself, not on the black area
+// around it, and are hidden without a picture (the horizon also without IMU data). Each browser remembers its own choice.
+const hudShow={hud:true,hud3d:true};
+try{ hudShow.hud=localStorage.getItem("pxhexHud")!=="off"; hudShow.hud3d=localStorage.getItem("pxhexHud3d")!=="off"; }catch(e){}
+function setHud(k,on){
+  hudShow[k]=on; try{ localStorage.setItem(k==="hud"?"pxhexHud":"pxhexHud3d",on?"on":"off"); }catch(e){}
+  $("hudon").checked=hudShow.hud; $("hud3don").checked=hudShow.hud3d;
+  $("i_hud").textContent=hudShow.hud?"Hide on camera":"Show on camera"; $("i_hud").classList.toggle("on",hudShow.hud); dirty=true;
+}
+setHud("hud",hudShow.hud); setHud("hud3d",hudShow.hud3d);
+$("hudon").onchange=e=>setHud("hud",e.target.checked);
+$("hud3don").onchange=e=>setHud("hud3d",e.target.checked);
+$("i_hud").onclick=()=>setHud("hud",!hudShow.hud);
+const chase={az:1.25,el:0.5,zoom:1.02};      // the robot seen from behind, facing the same way as the camera
 function drawHud(){
-  const cv=$("hud"), im=$("camimg"), W=im.clientWidth, H=im.clientHeight, on=hudOn&&im.style.display==="block"&&W>0&&im.naturalWidth>0&&!!(st.imu&&st.imu.ok);
-  cv.style.display=on?"block":"none"; if(!on) return;
-  const pw=Math.min(W,H*im.naturalWidth/im.naturalHeight), ph=pw*im.naturalHeight/im.naturalWidth, d=Math.round(clamp(ph*0.3,56,190)), m=Math.round(clamp(ph*0.025,4,14));
-  cv.style.width=cv.style.height=d+"px"; cv.style.right=Math.round((W-pw)/2+m)+"px"; cv.style.bottom=Math.round((H-ph)/2+m)+"px";
-  drawHorizon(cv,true);
+  const im=$("camimg"), W=im.clientWidth, H=im.clientHeight, pic=im.style.display==="block"&&W>0&&im.naturalWidth>0;
+  const h=$("hud"), r=$("hud3d"), hOn=pic&&hudShow.hud&&!!(st.imu&&st.imu.ok), rOn=pic&&hudShow.hud3d;
+  h.style.display=hOn?"block":"none"; r.style.display=rOn?"block":"none"; if(!hOn&&!rOn) return;
+  const pw=Math.min(W,H*im.naturalWidth/im.naturalHeight), ph=pw*im.naturalHeight/im.naturalWidth, m=Math.round(clamp(ph*0.025,4,14));
+  const x=Math.round((W-pw)/2+m)+"px", y=Math.round((H-ph)/2+m)+"px";
+  if(hOn){ const d=Math.round(clamp(ph*0.3,60,190)); h.style.width=h.style.height=d+"px"; h.style.right=x; h.style.bottom=y; drawHorizon(h,true); }
+  if(rOn){ const w=Math.round(clamp(ph*0.5,100,320)); r.style.width=w+"px"; r.style.height=Math.round(w/1.5)+"px"; r.style.left=x; r.style.bottom=y; drawView(r,true); }
 }
 function drawHorizon(cv,over){
   if(cv.offsetParent===null) return;
@@ -637,7 +650,10 @@ function drawHorizon(cv,over){
   c.lineWidth=1*dpr; c.font=(9*dpr)+"px system-ui,sans-serif"; c.textBaseline="middle";
   for(let a=-60;a<=60;a+=10){ if(!a) continue; const w=(a%20?0.14:0.26)*R; c.beginPath(); c.moveTo(-w,a*k); c.lineTo(w,a*k); c.stroke(); if(a%20===0&&R>45*dpr) c.fillText(Math.abs(a),w+4*dpr,a*k); }
   c.restore();
-  c.strokeStyle="#ffcf5a"; c.lineWidth=3*dpr; c.beginPath(); c.moveTo(-0.5*R,0); c.lineTo(-0.15*R,0); c.lineTo(0,0.1*R); c.lineTo(0.15*R,0); c.lineTo(0.5*R,0); c.stroke();
+  { const t=Math.round(m.heading||0)+0+"\u00b0", fs=Math.max(11*dpr,0.27*R); c.font="700 "+fs+"px system-ui,sans-serif"; c.textAlign="center"; c.textBaseline="middle";
+    const w=Math.max(c.measureText("-000\u00b0").width,0.5*R)/2+3*dpr;                      // the heading sits between the wings; a fixed width keeps them still
+    c.fillStyle="#000a"; c.fillRect(-w,-0.62*fs,2*w,1.24*fs); c.fillStyle="#fff"; c.fillText(t,0,0.04*fs);
+    c.strokeStyle="#ffcf5a"; c.lineWidth=3*dpr; c.beginPath(); c.moveTo(-w-0.26*R,0); c.lineTo(-w,0); c.moveTo(w,0); c.lineTo(w+0.26*R,0); c.stroke(); }
   c.restore(); c.strokeStyle=over?"#ffffffb0":"#2e3744"; c.lineWidth=(over?1.5:2)*dpr; c.beginPath(); c.arc(W/2,H/2,R,0,6.2832); c.stroke();
 }
 
@@ -813,17 +829,18 @@ function ui(){
 setInterval(()=>{ if(lastMsg && performance.now()-lastMsg>1500){ $("conn").textContent="no data"; $("conn").className="bad"; } },500);
 
 // ---------------------------------------------------------------- drawing
-const view=$("view"), vctx=view.getContext("2d"), topc=$("top"), tctx=topc.getContext("2d");
+const view=$("view"), topc=$("top"), tctx=topc.getContext("2d");
 const cam={az:-0.62, el:0.42, zoom:0.95};
+let eye=cam;                       // the viewpoint proj() uses: the big 3D view's, or the one over the camera picture
 function fit(c){ const r=c.getBoundingClientRect(), dpr=devicePixelRatio||1; const w=Math.round(r.width*dpr), h=Math.round(r.height*dpr); if(c.width!==w||c.height!==h){c.width=w;c.height=h;} return dpr; }
 function rpy(r,p,y){ const cr=Math.cos(r),sr=Math.sin(r),cp=Math.cos(p),sp=Math.sin(p),cy=Math.cos(y),sy=Math.sin(y);
   return [[cy*cp,cy*sp*sr-sy*cr,cy*sp*cr+sy*sr],[sy*cp,sy*sp*sr+cy*cr,sy*sp*cr-cy*sr],[-sp,cp*sr,cp*cr]]; }
 function bodyToF(R,b,p){ return [R[0][0]*p[0]+R[0][1]*p[1]+R[0][2]*p[2]+b.x, R[1][0]*p[0]+R[1][1]*p[1]+R[1][2]*p[2]+b.y, R[2][0]*p[0]+R[2][1]*p[1]+R[2][2]*p[2]+b.z]; }
 function proj(p,W,H,dpr){
-  const ca=Math.cos(cam.az), sa=Math.sin(cam.az), ce=Math.cos(cam.el), se=Math.sin(cam.el);
+  const ca=Math.cos(eye.az), sa=Math.sin(eye.az), ce=Math.cos(eye.el), se=Math.sin(eye.el);
   const x=p[0]*ca-p[1]*sa, y=p[0]*sa+p[1]*ca, z=p[2];
   const sx=x, sy=y*se+z*ce, depth=y*ce-z*se;
-  const k=1400/(1400+depth)*cam.zoom*Math.min(H/520,W/820);
+  const k=1400/(1400+depth)*eye.zoom*Math.min(H/520,W/820);
   return [W/2+sx*k, H*0.62-sy*k, depth, k];
 }
 function hexOrder(){ // hips around the body, counter-clockwise from the front-left
@@ -845,23 +862,26 @@ function draw(){
   requestAnimationFrame(draw);
   if(stepWorld()) dirty=true;
   if(!dirty||!st||!info) return; dirty=false;
-  drawView(); drawTop(); drawGraph(); graphHead(); drawHorizon($("horizon")); drawHud();
+  drawView(view,false); drawTop(); drawGraph(); graphHead(); drawHorizon($("horizon")); drawHud();
 }
-function drawView(){
-  const dpr=fit(view), W=view.width, H=view.height, c=vctx; c.clearRect(0,0,W,H);
+function drawView(cv,over){
+  if(cv.offsetParent===null) return;
+  eye=over?chase:cam;
+  const px=fit(cv), W=cv.width, H=cv.height, c=cv.getContext("2d"), dpr=over?px*clamp(W/px/520,0.3,1):px; c.clearRect(0,0,W,H);      // dpr: line widths, thinner on the small picture
+  const G1=over?"#ffffff66":"#3a4658", G2=over?"#ffffff38":"#2b3441";
   const b=st.body, R=rpy(b.roll*Math.PI/180,b.pitch*Math.PI/180,b.yaw*Math.PI/180);
   // ground grid: lines of a world-fixed 100 mm grid inside a 600 mm circle around the robot, drawn in the robot's footprint frame
   c.lineWidth=1*dpr;
-  { const ch=Math.cos(world.h), sh=Math.sin(world.h), RG=600;
+  { const ch=Math.cos(world.h), sh=Math.sin(world.h), RG=over?430:600;
     const toF=(wx,wy)=>{ const dx=wx-world.x, dy=wy-world.y; return [dx*ch+dy*sh, -dx*sh+dy*ch, 0]; };
     const seg=(w1,w2)=>{ const a=proj(toF(w1[0],w1[1]),W,H,dpr), z=proj(toF(w2[0],w2[1]),W,H,dpr); c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(z[0],z[1]);c.stroke(); };
     for(let g=Math.ceil((world.x-RG)/100)*100; g<=world.x+RG; g+=100){
-      const d=g-world.x, hl=Math.sqrt(Math.max(0,RG*RG-d*d)); c.strokeStyle=(Math.round(g/100)%5===0)?"#3a4658":"#2b3441"; seg([g,world.y-hl],[g,world.y+hl]); }
+      const d=g-world.x, hl=Math.sqrt(Math.max(0,RG*RG-d*d)); c.strokeStyle=(Math.round(g/100)%5===0)?G1:G2; seg([g,world.y-hl],[g,world.y+hl]); }
     for(let g=Math.ceil((world.y-RG)/100)*100; g<=world.y+RG; g+=100){
-      const d=g-world.y, hl=Math.sqrt(Math.max(0,RG*RG-d*d)); c.strokeStyle=(Math.round(g/100)%5===0)?"#3a4658":"#2b3441"; seg([world.x-hl,g],[world.x+hl,g]); }
+      const d=g-world.y, hl=Math.sqrt(Math.max(0,RG*RG-d*d)); c.strokeStyle=(Math.round(g/100)%5===0)?G1:G2; seg([world.x-hl,g],[world.x+hl,g]); }
   }
   // forward arrow on the ground
-  let a0=proj([0,0,0],W,H,dpr), a1=proj([260,0,0],W,H,dpr); c.strokeStyle="#3b4757"; c.lineWidth=2*dpr; c.beginPath();c.moveTo(a0[0],a0[1]);c.lineTo(a1[0],a1[1]);c.stroke();
+  let a0=proj([0,0,0],W,H,dpr), a1=proj([260,0,0],W,H,dpr); c.strokeStyle=over?"#ffffff80":"#3b4757"; c.lineWidth=2*dpr; c.beginPath();c.moveTo(a0[0],a0[1]);c.lineTo(a1[0],a1[1]);c.stroke();
   // optional: the whole robot (body and feet) tipped as the IMU measures it, about the body centre; the ground grid stays level
   let tip=p=>p;
   if(imuTilt&&st.imu&&st.imu.ok){
@@ -872,7 +892,7 @@ function drawView(){
   const hex=hexOrder(), items=[];
   const top=hex.map(h=>tip(bodyToF(R,b,[h[0],h[1],0]))), bot=hex.map(h=>tip(bodyToF(R,b,[h[0]*0.9,h[1]*0.9,-(info.belly||33)])));
   // shadow
-  c.fillStyle="#0d1015"; c.beginPath(); top.forEach((p,i)=>{const q=proj([p[0],p[1],0],W,H,dpr); i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}); c.closePath(); c.fill();
+  c.fillStyle=over?"#00000060":"#0d1015"; c.beginPath(); top.forEach((p,i)=>{const q=proj([p[0],p[1],0],W,H,dpr); i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}); c.closePath(); c.fill();
   const cen=proj(bodyToF(R,b,[0,0,-15]),W,H,dpr);
   items.push({d:cen[2],f:()=>{
     c.lineJoin="round";
@@ -889,8 +909,9 @@ function drawView(){
     const seq=[P.hip,P.femur_axis,P.knee,P.foot].map(p=>proj(tip(p),W,H,dpr));
     const d=(seq[1][2]+seq[2][2]+seq[3][2])/3;
     items.push({d:d,f:()=>{
-      c.lineCap="round"; c.lineJoin="round"; c.strokeStyle=col; c.lineWidth=7*dpr;
-      c.beginPath(); seq.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])); c.stroke();
+      c.lineCap="round"; c.lineJoin="round"; c.beginPath(); seq.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));
+      if(over){ c.strokeStyle="#000000a0"; c.lineWidth=11*dpr; c.stroke(); }            // a dark edge, to stand out from any picture
+      c.strokeStyle=col; c.lineWidth=7*dpr; c.stroke();
       c.fillStyle="#0b0e12"; [1,2].forEach(i=>{c.beginPath();c.arc(seq[i][0],seq[i][1],4*dpr,0,6.3);c.fill()});
       const f=seq[3], ft=tip(P.foot), gnd=proj([ft[0],ft[1],0],W,H,dpr);
       if(ft[2]>2){ c.strokeStyle="#ffffff22"; c.lineWidth=1*dpr; c.beginPath(); c.moveTo(f[0],f[1]); c.lineTo(gnd[0],gnd[1]); c.stroke(); }
