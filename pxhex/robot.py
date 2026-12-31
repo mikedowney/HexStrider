@@ -84,6 +84,9 @@ class Robot(object):
         self.at_timeout = float(ac.get("balance_timeout_s", 60.0))
         self.at_stand_timeout = float(ac.get("stand_timeout_s", 20.0))   # the equalising after standing up gives up after this
         self.at_min_ma = float(ac.get("min_load_ma", 150.0))           # mean femur current below this: the feet are not carrying the robot, so there is nothing to equalise
+        self.feet_loaded = None        # True: standing on the floor, False: feet in the air (on the stand), None: not known
+        self.imu = None                # run.py sets this; used to notice that the robot was picked up while it is not standing
+        self._gr_t = 0.0; self._gr_ref = None; self._gr_rest = 0.0; self._gr_n = 0
         self.at_settle = float(ac.get("settle_s", 0.8))              # pause after the re-plant before the loop starts, so the currents are steady
         self.at_abort_ma = float(ac.get("abort_ma", 1600.0))        # stop at once if any femur draws more than this
         self.at_max_trim = float(ac.get("max_trim_mm", 12.0))
@@ -360,8 +363,65 @@ class Robot(object):
         far = max(abs(a - b) for q in self.q_cmd.values() for a, b in zip(q, target))
         return max(self.rise_min, self.sky_time_s * far / full)
 
+    def _posture(self):
+        """(roll, pitch, heading, |acceleration|) from the IMU, or None."""
+        try:
+            s = self.imu.status() if self.imu is not None else None
+            return (s["roll"], s["pitch"], s["heading"], math.sqrt(sum(a * a for a in s["accel"]))) if s and s.get("ok") else None
+        except Exception:                              # an IMU problem must never disturb the robot
+            return None
+
+    def _ground_step(self, dt):
+        """Are the feet carrying the robot? Only standing still tells: the femurs then push (about +270 mA on average on the floor)
+        or just hold the legs up (about -40 mA on the stand). In the other poses the last answer "in the air" is kept only while the
+        IMU says the robot has not been moved; without an IMU it is forgotten."""
+        if self.state in ("FAULT", "RISING") or not self.torque_on:
+            self.feet_loaded = None; self._gr_t = 0.0
+            return
+        if self.state == "STANDING":
+            if self.gait.moving or self.settle is not None or self.autotrim is not None:
+                self._gr_t = 0.0                       # keep the last answer while walking
+                return
+            f = self._femur_ma()
+            v = None
+            if f:
+                mean = sum(f.values()) / len(f)
+                if mean > self.at_min_ma:
+                    v = True
+                elif mean < 100.0 and max(abs(x) for x in f.values()) < self.at_min_ma:
+                    v = False
+            if v is not False:
+                self._gr_t = 0.0
+                self.feet_loaded = v                   # loaded or doubtful: at once
+                return
+            self._gr_t += dt
+            if self._gr_t >= 1.0 and self.feet_loaded is not False:
+                self.feet_loaded = False               # in the air: only after a full second
+                self._note("feet are in the air (on the stand): poses are available without sitting first")
+            self._gr_n += 1
+            if self._gr_n % 5 == 0:
+                self._gr_ref = self._posture()
+            self._gr_rest = 0.0
+            return
+        if self.feet_loaded is not False:
+            self.feet_loaded = None
+            return
+        self._gr_rest = self._gr_rest + dt if self.tr is None else 0.0
+        self._gr_n += 1
+        if self._gr_n % 5:
+            return
+        p, ref = self._posture(), self._gr_ref
+        if p and ref:
+            still = self._gr_rest > 1.0                # the legs' own swinging shakes the robot a little
+            tilt = max(abs(p[0] - ref[0]), abs(p[1] - ref[1]))
+            turn = abs((p[2] - ref[2] + 180.0) % 360.0 - 180.0)
+            if tilt < (3.0 if still else 5.0) and turn < 8.0 and (not still or abs(p[3] - ref[3]) < 0.8):
+                return
+            self._note("the robot was moved: not sure any more that it is on the stand")
+        self.feet_loaded = None
+
     def cmd_fold(self, name):
-        """The show and storage poses, from sitting or from each other.
+        """The show and storage poses, from sitting or from each other; also straight from standing when the feet are in the air.
         curl: the legs fold in tighter than sitting. The feet end up lower than the belly, so this is for a robot on a stand or in the hand.
         sky:  the legs unfold outward and then up, with the belly on the floor. The feet only ever rise, so it works anywhere with room."""
         moving, there = FOLDS[name]
@@ -371,9 +431,14 @@ class Robot(object):
             raise CommandError("clear the fault first")
         if self.state in (moving, there):
             return "already in the %s pose" % name
-        if self.state not in ("SLEEP", "CURLED", "SKY"):
+        if self.state == "STANDING" and self.feet_loaded is False:
+            if self.gait.moving or self.settle is not None or self.autotrim is not None:
+                raise CommandError("stop walking first, then " + name)
+            self.cmd = (0.0, 0.0, 0.0); self.sit_pending = False       # goes through the sitting pose (FOLD2 below)
+        elif self.state not in ("SLEEP", "CURLED", "SKY"):
             raise CommandError("sit down first, then " + name)
-        self._power_up()
+        else:
+            self._power_up()
         self._relax([self.geo.sleep, self.geo.curl, self.geo.sky])
         self.curl_bad_s = 0.0
         self.fold = name
@@ -627,6 +692,7 @@ class Robot(object):
                     if self.state != "WALKING":
                         self.trim_cur = dict((n, 0.0) for n in self.geo.leg_order)
                     self.speed_v = [0.0, 0.0]; self.speed_mm_s = 0.0; self.yaw_rate = 0.0; self._prev_feet = None
+                self._ground_step(dt)
                 if getattr(self, "rec", None) is not None:
                     self.rec.append(self._record_row(dt))
                     if len(self.rec) >= self.REC_MAX:
@@ -1093,7 +1159,7 @@ class Robot(object):
                     "body": {"x": round(pose.x, 1), "y": round(pose.y, 1), "z": round(pose.z, 1),
                              "roll": round(math.degrees(pose.roll), 2), "pitch": round(math.degrees(pose.pitch), 2),
                              "yaw": round(math.degrees(pose.yaw), 2)},
-                    "target_height": round(self.pose_target.z, 1),
+                    "target_height": round(self.pose_target.z, 1), "feet_loaded": self.feet_loaded,
                     "legs": legs, "warnings": warns, "notes": list(self.notes),
                     "stats": dict(self.stats), "sit_pending": self.sit_pending,
                     "transition": None if not self.tr else round(min(1.0, self.tr["t"] / self.tr["dur"]), 2),

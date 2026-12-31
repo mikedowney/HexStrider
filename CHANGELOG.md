@@ -234,3 +234,13 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - The heading is shown in the middle of the artificial horizon, in the IMU tab and on the picture.
 - **Hide on camera / Show on camera** button in the IMU tab for the horizon on the picture.
 - The frame rate moved to the top left corner of the picture.
+
+## 0.6.6 - the camera gets the whole area
+
+- The 3D view moved to the **Body** tab, below the controls, and the camera picture uses the whole area. The bar between them is gone. Without a camera the 3D view keeps the big area, and on a phone it keeps its own tab.
+- **Hide robot on camera / Show robot on camera** button in the Body tab.
+
+## 0.6.7 - poses straight from standing on the stand
+
+- **On its stand, Curl and Sky work straight from standing and the page asks nothing.** The femur currents tell whether the feet carry the robot. On the floor nothing changes: sit first, and the page asks before the first pose. After sitting or posing on the stand the answer is kept until the IMU notices that the robot was moved.
+- The top view moved to the **Body** tab too, so the tabs are now numbered 1 to 8. On a phone it keeps its own tab.

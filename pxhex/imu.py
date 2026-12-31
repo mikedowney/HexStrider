@@ -1,4 +1,4 @@
-"""BNO085 IMU in UART-RVC mode, standard library only. Display only: nothing here moves the robot.
+"""BNO085 IMU in UART-RVC mode, standard library only. Nothing here moves the robot; the robot only uses it to notice that it was picked up.
 
 The sensor sends 100 frames a second: AA AA index yaw pitch roll ax ay az (int16, 0.01 deg and milli-g) 3 reserved, checksum.
 Its angles are Rz(yaw) * Rx(pitch) * Ry(roll) (checked against the accelerometer on the real part), so gravity's "up" direction seen by the

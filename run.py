@@ -124,6 +124,7 @@ def main(argv=None):
     if args.hardware and cfg.get("imu", {}).get("enabled", True):
         imu = Imu(cfg.get("imu", {}))
         imu.start()
+        robot.imu = imu
     if (args.hardware or args.camera) and cfg.get("camera", {}).get("enabled", True):
         camera = Camera(cfg.get("camera", {}))
     stop = threading.Event()
