@@ -143,7 +143,7 @@ Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right
 
 **Option 2: one printed coxa** in place of both brackets, both shells and the rings.
 
-- It can also be lighter. The parts that it replaces weigh about 67 g for each leg (brackets 23 g, shells 39 g, rings and screws 5 g, estimated). About 35 g looks possible, which is a guess and not a design.
+- It would save little weight. The parts that it replaces weigh about 47 g for each leg (brackets 23 g, both shell halves 19 g, rings and screws 5 g, all estimated), and a printed part that is strong enough would probably not weigh much less. Leaving the shells off and keeping the brackets saves about 115 g on the whole robot.
 - Keep the 52.9 mm, and the software needs no change. Old and new legs can then be mixed.
 - Make the idler side 3 mm thicker on the inside, and the ring is not needed.
 - The two forks stand at right angles, so one of them always prints in its weak direction, across the layers. Use thick roots with large radii, or split the part into two halves that lock into each other and are screwed together.
