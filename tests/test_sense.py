@@ -140,6 +140,18 @@ class CameraTest(unittest.TestCase):
         self.assertEqual(c.status()["set"]["fps"], 30); self.assertTrue(c.flip)
         c.command({"type": "cam_reset"}); self.assertTrue(c.flip); c.command({"type": "cam_flip"}); self.assertEqual(c.command_line(), base)
 
+    def test_zoom_cuts_out_the_middle(self):
+        c = self.make(); self.assertNotIn("--roi", c.command_line())
+        for bad in (0.5, 4, "2"):
+            with self.assertRaises(CommandError): c.command({"type": "cam_set", "values": {"zoom": bad}})
+        c.command({"type": "cam_set", "values": {"zoom": 2}}); a = c.command_line(); self.assertEqual(a[a.index("--roi") + 1], "0.2500,0.2500,0.5000,0.5000")
+        for t, y in ((100, "0.0000"), (-100, "0.5000"), (50, "0.1250")):
+            c.command({"type": "cam_set", "values": {"tilt": t}}); a = c.command_line(); self.assertEqual(a[a.index("--roi") + 1], "0.2500,%s,0.5000,0.5000" % y)
+        for p, x in ((100, "0.5000"), (-100, "0.0000"), (0, "0.2500")):
+            c.command({"type": "cam_set", "values": {"pan": p}}); a = c.command_line(); self.assertEqual(a[a.index("--roi") + 1], x + ",0.1250,0.5000,0.5000")
+        c.command({"type": "cam_set", "values": {"zoom": 1}}); self.assertNotIn("--roi", c.command_line())
+        self.assertIn("2304:1296:10:P", a); c.command({"type": "cam_reset"}); self.assertNotIn("--roi", c.command_line()); self.assertEqual(c.status()["view_deg"], 102)
+
     def test_a_setting_restarts_the_running_camera_once(self):
         c = self.make(); c.join(); c.next_frame(0, 5); p = c.proc; c.command({"type": "cam_set", "values": {"fps": 15}}); time.sleep(0.4); self.assertIs(c.proc, p)      # nothing changed
         c.command({"type": "cam_set", "values": {"brightness": 0.2}}); self.assertTrue(self.wait(lambda: c.proc is not None and c.proc is not p and c.status()["fps"] > 5)); c.leave()

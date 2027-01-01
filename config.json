@@ -323,7 +323,8 @@
     "height": 540,
     "fps": 15,
     "quality": 50,
-    "lens_position": 1.0
+    "lens_position": 1.0,
+    "view_deg": 102
   },
   "beep": {
     "enabled": true,

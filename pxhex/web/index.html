@@ -617,7 +617,12 @@ function camUi(){
 $("camimg").onerror=()=>{ if(!vid.live) return; camStop("no picture, trying again..."); vid.retry=performance.now()+2000; };
 $("camonoff").onclick=()=>{ vid.on=!vid.on; try{ localStorage.setItem("pxhexCam",vid.on?"on":"off"); }catch(e){} camUi(); };
 $("camflip").onclick=()=>post({type:"cam_flip"});
+const camDeg=z=>{ const f=((st&&st.camera&&st.camera.view_deg)||102)*Math.PI/360; return Math.round(Math.atan(Math.tan(f)/z)*360/Math.PI); };      // width of the view at this zoom
+const camOff=(v,k,pos,neg)=>{ const z=+$("c_zoom").value, f=((st&&st.camera&&st.camera.view_deg)||102)*Math.PI/360, d=Math.round(Math.atan(Math.tan(f)*k*(1-1/z)*v/100)*180/Math.PI); return (d>0?pos:d<0?neg:"")+Math.abs(d)+"\u00b0"; };      // how far the middle of the visible part is from the middle of the lens
 const CAMSET=[       // key, name, then [min,max,step,text] for a slider or [[value,text]...] for a menu
+  ["zoom","zoom",1,3,0.05,v=>v.toFixed(2)+"x  "+camDeg(v)+"\u00b0"],
+  ["pan","pan",-100,100,5,v=>camOff(v,1,"right ","left ")],
+  ["tilt","tilt",-100,100,5,v=>camOff(v,0.54,"up ","down ")],
   ["autofocus","focus",[[false,"manual"],[true,"automatic"]]],
   ["lens","distance",0,10,0.1,v=>v<0.05?"far":v<1?(1/v).toFixed(1)+" m":(100/v).toFixed(0)+" cm"],
   ["fps","frames/s",5,30,1,v=>v+""],
@@ -643,12 +648,14 @@ for(const [k,name,...r] of CAMSET){
   e.oninput=()=>{ camHeld[k]=performance.now()+1500; if(!menu) o.textContent=r[3](+e.value); };
   e.onchange=()=>{ camHeld[k]=performance.now()+1500; post({type:"cam_set",values:{[k]:val()}}); e.blur(); };
   e.show=v=>{ if(document.activeElement===e||performance.now()<(camHeld[k]||0)) return; if(menu) e.value=r[0].findIndex(x=>x[0]===v); else { e.value=v; o.textContent=r[3](v); } };
+  if(k==="zoom"||k==="tilt"||k==="pan"){ o.style.whiteSpace="nowrap"; l.style.gridTemplateColumns="74px 1fr 64px"; }
   $("camset").append(l);
 }
 { const b=document.createElement("button"); b.className="lb"; b.textContent="reset settings"; b.style.marginTop="6px"; b.onclick=()=>post({type:"cam_reset"}); $("camset").append(b); }
 function camSetUi(c){
   if(!c.set||!$("tp9").classList.contains("on")) return;
   for(const [k] of CAMSET) $("c_"+k).show(c.set[k]);
+  for(const k of ["pan","tilt"]) $("cs_"+k).style.display=c.set.zoom>1?"":"none";      // the whole picture cannot be moved
   $("cs_lens").style.display=c.set.autofocus?"none":"";
 }
 document.addEventListener("visibilitychange",()=>{ if(st) camUi(); });

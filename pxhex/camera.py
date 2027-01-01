@@ -23,6 +23,9 @@ SETTINGS = {
     "gain": ("number", (0, 16), 0),                                                       # 0 = automatic
     "brightness": ("number", (-0.5, 0.5), 0), "contrast": ("number", (0, 2), 1), "saturation": ("number", (0, 2), 1), "sharpness": ("number", (0, 4), 1),
     "awb": ("choice", AWB, "auto"),
+    "zoom": ("number", (1, 3), 1),                                                        # shows 1/zoom of the picture
+    "pan": ("number", (-100, 100), 0),                                                    # zoomed in: which part, -100 = the left edge, 100 = the right edge
+    "tilt": ("number", (-100, 100), 0),                                                   # zoomed in: which part, -100 = the bottom, 100 = the top
 }
 
 def check(key, v):
@@ -57,6 +60,7 @@ class Camera(object):
         self.set = dict(self.base)
         self.extra = [str(a) for a in c.get("extra_args", ["--mode", "2304:1296:10:P"])]
         self.idle_s = float(c.get("idle_stop_s", 5.0))
+        self.view_deg = float(c.get("view_deg", 102.0))                   # width of the lens's whole view: 102 for Camera Module 3 Wide, 66 for the standard one
         self.max_viewers = int(c.get("max_viewers", 4))
         self.flip = bool(c.get("flip", False))
         self.installed = self.enabled and shutil.which(self.program) is not None
@@ -100,6 +104,9 @@ class Camera(object):
             a += ["--shutter", "%d" % round(1e6 / s["shutter"])]
         if s["gain"]:
             a += ["--gain", "%g" % max(1.0, s["gain"])]
+        if s["zoom"] > 1:                                                    # the sensor still reads everything; a part is cut out before scaling
+            k = 1.0 / s["zoom"]
+            a += ["--roi", "%.4f,%.4f,%.4f,%.4f" % ((1 - k) / 2 * (1 + s["pan"] / 100.0), (1 - k) / 2 * (1 - s["tilt"] / 100.0), k, k)]
         if self.flip:
             a += ["--rotation", "180"]
         a += self.extra + ["-o", "-"]
@@ -229,7 +236,8 @@ class Camera(object):
             t = self.times
             fps = (len(t) - 1) / (t[-1] - t[0]) if len(t) > 2 and t[-1] > t[0] and time.monotonic() - t[-1] < 2.0 else 0.0
             return {"available": self.available, "running": self.proc is not None, "viewers": self.viewers, "fps": round(fps, 1),
-                    "flip": self.flip, "error": self.error, "size": list(self.sizes[self.set["size"]]), "set": dict(self.set)}
+                    "flip": self.flip, "error": self.error, "size": list(self.sizes[self.set["size"]]), "set": dict(self.set),
+                    "view_deg": self.view_deg}
 
     def command(self, msg):
         """cam_flip; cam_set with values {setting: value}; cam_reset. The program takes no changes while it runs, so it restarts (about a second)."""

@@ -307,6 +307,16 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - In FAULT the other servos are still read. E-STOP no longer hides the reason of a fault. The "no data" mark goes away when data is back.
 - Checked on the robot on its stand (2027-01-01): servo power off and on, then Clear fault and Stand. The restart of an overloaded servo and the sitting down after a script are only tested with emulated servos so far.
 
+## 0.7.5 - camera zoom
+
+- **Zoom** in the Camera Settings tab, 1x to 3x, with the width of the view in degrees. It shows the middle of the picture, so the legs at the sides can be left out (about 1.4x). The picture stays sharp at 960 x 540 up to 2.4x. Also in scripts: `camera zoom 1.4`.
+
+## 0.7.7 - pan and tilt the zoomed picture (includes 0.7.6)
+
+- **Pan and tilt** sliders under Zoom, shown when zoomed in. They move the visible part inside the full picture: at 1.4x about 19 degrees left or right and 11 up or down, at 2x 32 and 18. Nothing moves on the robot. The bracket points the camera about 10 degrees down, so 1.4x with the tilt at "up 10" looks straight ahead.
+- In scripts: `camera pan -100` is the left edge, `camera tilt 100` the top.
+- Checked on the robot (2027-01-01): zoom, pan and tilt.
+
 ## Hardware, January 2027 - printed shell
 
 - **Shell**: a one-piece spider shell that clips on the top deck, as STL and 3MF, with print and fitting notes, in `hardware/`. Printed and fitted on the robot: 77 g.
