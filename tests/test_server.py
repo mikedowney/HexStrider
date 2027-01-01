@@ -32,6 +32,28 @@ class ServerTest(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
 
+    def test_scripts_over_http(self):
+        import tempfile, os
+        from pxhex.script import ScriptStore
+        def call(obj, ctype="application/json"):
+            req = urllib.request.Request("http://127.0.0.1:%d/api/script" % srv.server_address[1], data=json.dumps(obj).encode(), headers={"Content-Type": ctype})
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r: return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e: return e.code, json.loads(e.read())
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = serve(self.robot, "127.0.0.1", 0, scripts=ScriptStore(os.path.join(tmp, "own"), None)); threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+            def get(path):
+                with urllib.request.urlopen("http://127.0.0.1:%d%s" % (srv.server_address[1], path), timeout=5) as r: return json.loads(r.read())
+            try:
+                self.assertEqual(call({"op": "save", "name": "a b", "text": "say 1\n"}), (200, {"ok": True, "name": "a b"})); self.assertTrue(call({"op": "save", "name": "a b", "text": "x"})[1]["exists"]); self.assertEqual(get("/api/script?where=pi&name=a%20b")["text"], "say 1\n")
+                self.assertIn({"where": "pi", "name": "a b"}, get("/api/scripts")["scripts"])
+                for bad in ("/api/script?where=pi&name=..%2F..%2Fetc%2Fpasswd", "/api/script?where=x&name=a", "/api/script"): self.assertRaises(urllib.error.HTTPError, get, bad)
+                self.assertEqual(call({"op": "check", "text": "fly"})[1]["errors"], [[1, "unknown command fly"]]); self.assertEqual(call({"op": "run", "text": "fly"})[0], 409); self.assertEqual(call({"op": "save", "name": "../x", "text": "a"})[0], 409)
+                self.assertEqual(call({"op": "save", "name": "c", "text": "a"}, "text/plain")[0], 415); self.assertEqual(call({"op": "nope"})[0], 409); self.assertEqual(call({"op": "run"})[0], 409)
+                self.assertEqual(call({"op": "run", "name": "n", "text": "say 5\nwait 0.3"})[0], 200); time.sleep(0.2); s = get("/api/state")["script"]; self.assertEqual((s["state"], s["name"], s["line"]), ("running", "n", 2)); time.sleep(0.4); self.assertEqual(get("/api/state")["script"]["state"], "done")
+                self.assertEqual(call({"op": "delete", "name": "a b"})[0], 200)
+            finally: srv.shutdown(); srv.server_close()
+
     def state(self):
         return json.loads(self.get("/api/state")[2])
 

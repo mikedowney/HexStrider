@@ -267,3 +267,17 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Dance** is 1.6 times faster, and there are three new ones: **Twist** (quick twists, level, low and leaning back), **Hula** (the tilt runs around in a circle) and **Tap** (the feet tap one after the other; five are always down). A **tempo** slider in the Poses tab goes from 0.6 to 1.5 and works while the robot dances. A dance now repeats until you press its button again, move the stick or press Sit, or for one minute.
 - Standing up with a leg that has dropped (after E-STOP, for example) lifts that leg at no more than 60 degrees per second on average (`rise.up_dps`). It used to take 0.9 seconds whatever the distance, up to 265 degrees per second. Standing up from sitting is unchanged.
 - Checked on the robot on the floor, on battery (2026-12-31): Dance from tempo 1.0 to 1.5, Twist, Hula and Tap at 1.5. The joints made 74 to 97 % of the commanded movement. Hula at 1.5 is the hardest: 1.39 A in one femur, where a dance is stopped at 1.6 A. The slow lift was checked on the stand after an E-STOP: a leg hanging at +61 degrees came up 152 degrees in 2.5 seconds, at no more than 90 degrees per second and 2.1 A in total.
+
+## 0.7.0 - scripts
+
+- New **Scripts** tab with an editor, Check, Run and Stop. Scripts are plain text: one command per line, with loops, conditions, variables, formulas and sensors. They can do what the buttons and sliders do, and also place single feet and joints and follow a formula 50 times a second. Mistakes are reported with their line before anything moves. The full reference is in the docs, section Scripts.
+- Scripts are kept on the robot, can be uploaded from the computer or phone, and are also listed from the shared folder. Six examples are included.
+- Joint limits, joint speed limit, E-STOP, low-voltage limit and the YES button apply to scripts too. Sit, a stick, or closing the last page stops a script.
+- Recordings can have a name, may last 3 minutes, and have a new last column with the script line. A script's recording is written beside the control loop, so a slow network share does not hold up the legs.
+- The record button shows the robot's real recording state on every screen.
+- Checked on the robot on its stand (2026-12-31): the examples with single legs, formulas, sensors and all legs by angle.
+
+## 0.7.1 - recordings in scripts
+
+- `record start` while a recording is running gives a warning and the script goes on. That recording continues, and the matching `record stop` leaves it running. `record stop` without a recording is a warning too.
+- Checked on the robot on its stand (2026-12-31): a 35-second script with body, feet, single joints, a formula, walking, a dance and all legs from sitting, while a recording from the page was running.

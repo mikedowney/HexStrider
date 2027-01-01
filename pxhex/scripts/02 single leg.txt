@@ -1,0 +1,17 @@
+# Moves one leg joint by joint while the other five stand, and records it.
+# Joint angles in degrees: femur minus = up, tibia minus = stretched out.
+
+set lift = -70
+record start "single_leg"
+stand
+
+leg RF femur lift tibia -5 over 0.8       # up
+repeat 3
+  leg RF coxa 20 over 0.3
+  leg RF coxa -20 over 0.6
+  leg RF coxa 0 over 0.3
+end
+say "femur current", ma(RF, femur), "mA"
+home over 1                               # back to where the gait wants it
+
+record stop

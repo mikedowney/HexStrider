@@ -1,0 +1,12 @@
+# A first script: stand up, look around, wave, and say what the sensors read.
+# Everything after a # is a note.
+
+stand
+say "battery", volts, "V"
+
+body yaw 12 over 0.6            # look left
+body yaw -12 over 1             # look right
+level over 0.6
+
+wave
+sit

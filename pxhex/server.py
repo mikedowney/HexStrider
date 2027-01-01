@@ -4,14 +4,18 @@ import os
 import socket
 import threading
 import time
+from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .robot import CommandError
+from .script import MAX_TEXT, ScriptStore
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
 MAX_BODY = 4096
 
-def make_handler(robot, pad=None, imu=None, camera=None):
+def make_handler(robot, pad=None, imu=None, camera=None, scripts=None):
+    scripts = scripts or ScriptStore()
+
     def snap():
         d = robot.snapshot()
         if pad is not None:
@@ -62,6 +66,14 @@ def make_handler(robot, pad=None, imu=None, camera=None):
                     self._send(200, robot.info())
                 elif path == "/api/state":
                     self._send(200, snap())
+                elif path == "/api/scripts":
+                    self._send(200, scripts.list())
+                elif path == "/api/script":
+                    q = parse_qs(self.path.partition("?")[2])
+                    try:
+                        self._send(200, {"ok": True, "text": scripts.read(q.get("where", [""])[0], q.get("name", [""])[0])})
+                    except (OSError, ValueError) as e:
+                        self._send(404, {"ok": False, "error": "cannot open this script: %s" % (e.strerror if isinstance(e, OSError) else e)})
                 elif path == "/api/history":
                     self._send(200, robot.supply_history())
                 elif path == "/api/events":
@@ -121,14 +133,18 @@ def make_handler(robot, pad=None, imu=None, camera=None):
             self.close_connection = True
 
         def do_POST(self):
-            if self.path.split("?", 1)[0] != "/api/cmd":
+            path = self.path.split("?", 1)[0]
+            if path not in ("/api/cmd", "/api/script"):
                 self.close_connection = True
                 return self._send(404, {"ok": False, "error": "not found"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 n = -1
-            if n <= 0 or n > MAX_BODY:
+            if path == "/api/script" and self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+                self.close_connection = True          # keeps other web sites from posting here through the browser
+                return self._send(415, {"ok": False, "error": "send JSON"})
+            if n <= 0 or n > (MAX_BODY if path == "/api/cmd" else 6 * MAX_TEXT + MAX_BODY):
                 self.close_connection = True      # the body is unread, so this connection cannot be reused
                 return self._send(400, {"ok": False, "error": "bad body size"})
             try:
@@ -137,6 +153,8 @@ def make_handler(robot, pad=None, imu=None, camera=None):
                     raise ValueError("expected an object")
             except (ValueError, UnicodeDecodeError) as e:
                 return self._send(400, {"ok": False, "error": "bad JSON: %s" % e})
+            if path == "/api/script":
+                return self._script(msg)
             try:
                 if str(msg.get("type", "")).startswith("gp_"):
                     if pad is None:
@@ -158,6 +176,30 @@ def make_handler(robot, pad=None, imu=None, camera=None):
             except Exception as e:                      # never leave the browser hanging on an unexpected failure
                 self._send(500, {"ok": False, "error": "internal error: %s" % e})
 
+        def _script(self, msg):
+            """Script files and starting a script: op = check, run, save, delete."""
+            op, text = msg.get("op"), msg.get("text")
+            try:
+                if op in ("check", "run", "save") and not isinstance(text, str):
+                    raise CommandError("no script text")
+                if op == "check":
+                    self._send(200, dict(robot.script.check(text), ok=True))
+                elif op == "run":
+                    self._send(200, {"ok": True, "message": robot.script.start(msg.get("name") or "unnamed", text)})
+                elif op == "save":
+                    try:
+                        self._send(200, {"ok": True, "name": scripts.save(msg.get("name"), text, msg.get("replace") is True)})
+                    except FileExistsError:
+                        self._send(409, {"ok": False, "exists": True, "error": "a script with this name exists already"})
+                elif op == "delete":
+                    scripts.delete(msg.get("name")); self._send(200, {"ok": True})
+                else:
+                    raise CommandError("unknown script command")
+            except (CommandError, ValueError) as e:
+                self._send(409, {"ok": False, "error": str(e)})
+            except OSError as e:
+                self._send(500, {"ok": False, "error": "the file could not be written: %s" % e.strerror})
+
     return Handler
 
 class Server(ThreadingHTTPServer):
@@ -170,8 +212,8 @@ class Server(ThreadingHTTPServer):
             return                                  # a browser went away mid-response: not worth a traceback
         ThreadingHTTPServer.handle_error(self, request, client_address)
 
-def serve(robot, host, port, pad=None, imu=None, camera=None):
+def serve(robot, host, port, pad=None, imu=None, camera=None, scripts=None):
     """Create (but do not start) the HTTP server."""
-    srv = Server((host, port), make_handler(robot, pad, imu, camera))
+    srv = Server((host, port), make_handler(robot, pad, imu, camera, scripts))
     srv.stopping = threading.Event()
     return srv

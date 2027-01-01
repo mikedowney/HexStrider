@@ -19,7 +19,7 @@ header h1{font-size:16px;margin:0;font-weight:600}
 #sim.hw{background:var(--ok);color:#06281a}
 #state{font-weight:700;font-size:13px;padding:3px 10px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
 #state.STANDING,#state.WALKING{border-color:var(--ok);color:var(--ok)}
-#state.RISING,#state.SITTING,#state.CURLING,#state.RAISING,#state.SPREADING{border-color:var(--warn);color:var(--warn)}
+#state.RISING,#state.SITTING,#state.CURLING,#state.RAISING,#state.SPREADING,#state.SCRIPTED{border-color:var(--warn);color:var(--warn)}
 #state.FAULT{border-color:var(--bad);color:#fff;background:var(--bad)}
 #ctl{display:flex;gap:8px;align-items:center;margin-left:auto}
 #ctl button{min-height:38px;padding:6px 14px}
@@ -167,6 +167,7 @@ html.phone #tabs button b{display:none}
 html.phone #tabs button.ph{display:block}
 html.phone #tabs button[data-tab="cam"]{order:-4}
 html.phone #tabs button[data-tab="8"]{order:2}
+html.phone #tabs button[data-tab="9"]{order:-1}
 html.phone #tabs button.ph:not([data-tab="cam"]){order:1}
 html.phone #tabs button[data-tab="1"]{order:-2}
 html.phone #tabs button[data-tab="7"]{order:-1}
@@ -176,6 +177,21 @@ html.phone #tabs button[data-tab="7"]{order:-1}
 .dances button{min-height:46px;font-size:14px;padding:0 2px}
 .dances button.now{opacity:1;border-color:var(--ok);color:var(--ok)}
 .dtempo{margin:0 0 6px} .dnote{font-size:12px;line-height:1.4;color:var(--dim);margin:0 0 12px}
+/* Scripts tab */
+#tp10.on{display:flex;flex-direction:column;gap:7px}
+html:not(.phone) #tp10.big{position:fixed;left:10px;right:380px;top:62px;bottom:10px;z-index:20}
+#sc_file{flex:1;min-width:0}
+.scrow{display:flex;gap:5px;align-items:center;flex-wrap:wrap} .scrow .lb{margin:0;min-height:28px}
+#sc_name{flex:1;min-width:90px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:13px system-ui,sans-serif}
+#sc_ed{flex:3 1 200px;min-height:170px;display:flex;border:1px solid var(--line);border-radius:6px;background:#0f1318;overflow:hidden;font:12.5px/18px ui-monospace,Consolas,Menlo,monospace}
+#sc_nums{flex:none;margin:0;padding:6px 0;min-width:34px;text-align:right;color:#566170;overflow:hidden;font:inherit;user-select:none}
+#sc_nums i{font-style:normal;display:block;padding:0 6px 0 4px} #sc_nums i.run{background:var(--ok);color:#06281a} #sc_nums i.err{background:var(--bad);color:#fff}
+#sc_text{flex:1;min-width:0;border:0;outline:0;resize:none;background:none;color:var(--text);padding:6px 8px 6px 4px;font:inherit;white-space:pre;overflow:auto;tab-size:2}
+#sc_run{flex:1;min-height:40px;font-weight:700} #sc_run.go{background:#1d3a2a;border-color:var(--ok);color:#fff} #sc_run.halt{background:#4a3414;border-color:var(--warn);color:#fff}
+#sc_stat{font-size:12px;line-height:1.35;min-height:16px} #sc_stat.bad{color:#ff8d98} #sc_stat.good{color:var(--ok)}
+#sc_out{flex:1 1 80px;min-height:60px;margin:0;padding:6px 8px;background:#0f1318;border:1px solid var(--line);border-radius:6px;font:12px/17px ui-monospace,Consolas,Menlo,monospace;overflow:auto;white-space:pre-wrap;word-break:break-word;user-select:text}
+#sc_help{font-size:11.5px;line-height:1.45;color:var(--dim)} #sc_help summary{cursor:pointer;color:var(--text)} #sc_help pre{margin:4px 0;white-space:pre-wrap;font:11.5px/16px ui-monospace,Consolas,Menlo,monospace} #sc_help a{color:var(--accent)}
+html.phone #sc_text{font-size:16px;line-height:18px} html.phone #sc_ed{flex:none;height:38vh} html.phone #sc_big{display:none}
 .pose span{font-size:12px;line-height:1.4;color:var(--dim)}
 .pose.now button{opacity:1;border-color:var(--ok);color:var(--ok)}
 html.phone .tp,html.phone #viewwrap,html.phone #camwrap,html.phone #graphwrap{margin-top:-7px;min-height:0;height:auto}
@@ -284,7 +300,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
       </div>
       <div id="spdline" style="margin-top:4px;font-size:13px;text-align:center">ground speed <b id="spd">0</b> mm/s <span id="spdx" style="color:var(--dim)"></span></div>
     </div>
-    <div id="tabs"><button data-tab="cam" class="ph">Camera</button><button data-tab="1"><b>1</b>Body</button><button data-tab="2"><b>2</b>Legs</button><button data-tab="3"><b>3</b>Pad</button><button data-tab="4"><b>4</b>Status</button><button data-tab="5"><b>5</b>Log</button><button data-tab="6"><b>6</b>IMU</button><button data-tab="7"><b>7</b>Poses</button><button data-tab="8"><b>8</b>Camera Settings</button><button data-tab="3d" class="ph">3D</button><button data-tab="top" class="ph">Top</button><button data-tab="pow" class="ph">Power</button></div>
+    <div id="tabs"><button data-tab="cam" class="ph">Camera</button><button data-tab="1"><b>1</b>Body</button><button data-tab="2"><b>2</b>Legs</button><button data-tab="3"><b>3</b>Pad</button><button data-tab="4"><b>4</b>Status</button><button data-tab="5"><b>5</b>Log</button><button data-tab="6"><b>6</b>IMU</button><button data-tab="7"><b>7</b>Poses</button><button data-tab="8"><b>8</b>Camera Settings</button><button data-tab="9"><b>9</b>Scripts</button><button data-tab="3d" class="ph">3D</button><button data-tab="top" class="ph">Top</button><button data-tab="pow" class="ph">Power</button></div>
     <div class="card tp" id="tp1">
       <h2>Body</h2>
       <div class="row" style="margin-bottom:8px">
@@ -340,6 +356,32 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
       <label class="s dtempo">tempo<input type="range" id="tempo" min="0.6" max="1.5" step="0.05" value="1"><output id="tempoo">1.00</output></label>
       <div class="dnote">Dances: from standing. They repeat for up to a minute; press again to stop. The feet stay down, except in Tap, which lifts one at a time.</div>
       <div id="posehint" style="font-size:12px;line-height:1.4"></div>
+    </div>
+    <div class="card tp" id="tp10">
+      <h2 style="margin:0;display:flex;align-items:center">Scripts<button class="lb" id="sc_big" style="margin:0 0 0 auto;min-height:26px" title="Use the big area for the editor">bigger</button></h2>
+      <div class="scrow"><select id="sc_file" title="Open a script"></select><button class="lb" id="sc_ref" title="Read the list of files again">refresh</button></div>
+      <div class="scrow"><input id="sc_name" placeholder="name" maxlength="60" spellcheck="false" autocomplete="off"><button class="lb" id="sc_save" title="Save on the robot">save</button><button class="lb" id="sc_new">new</button><button class="lb" id="sc_up" title="Copy a text file from this computer or phone to the robot and open it">upload</button><button class="lb" id="sc_del" title="Delete this script from the robot">delete</button><input type="file" id="sc_pick" accept=".txt,text/plain" style="display:none"></div>
+      <div id="sc_ed"><pre id="sc_nums"></pre><textarea id="sc_text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" wrap="off" placeholder="stand&#10;body yaw 10 over 0.5&#10;level&#10;sit"></textarea></div>
+      <div class="scrow"><button id="sc_run" class="go">Run</button><button id="sc_check" style="min-height:40px" title="Look for mistakes without moving anything">Check</button></div>
+      <div id="sc_stat"></div>
+      <pre id="sc_out"></pre>
+      <details id="sc_help"><summary>Commands</summary><pre>stand  sit  curl  sky  service  wave
+dance | twist | hula | tap [for 10]
+walk forward 0.5 [left 0.2] [turn 0.1] [for 3]
+turn 0.5 [for 3]      stop
+speed 1.5   tempo 1.2   gait ripple
+leg RF coxa 0 femur -70 tibia -5 over 0.8
+foot LM x 10 y 0 up 30 over 0.3
+body x 0 y 0 height 95 roll 0 pitch 0 yaw 8 over 1
+home   level   autotrim   cleartrim
+wait 0.5     wait until volts &lt; 11 max 20
+record start "name"     record stop
+say "text", volts
+set a = 5     repeat 3 [as i] ... end
+while ... end   if ... else ... end
+together ... end        during 5 ... end (with t)
+define hop n ... end    do hop 3</pre>
+Legs: LF LM LB RF RM RB, all, left, right, front, middle, back, tripod1, tripod2, or 1 to 6. Values can be formulas and sensors. <a href="/docs#scripts" target="_blank">Everything explained</a></details>
     </div>
     <div class="card tp" id="tp9">
       <h2>Camera settings</h2>
@@ -426,8 +468,7 @@ function graphHead(){
   el.innerHTML="battery from voltage <b style='color:"+col+"'>~"+b.pct+"%</b>"+(b.warming_up?" (settling)":"");
   m.innerHTML="consumed <b>"+b.mah_used+" mAh</b> of "+b.capacity_mah+" ("+b.consumed_pct+"%)";
 }
-let recOn=false;
-$("grec").onclick=()=>{ recOn=!recOn; post({type:"record",on:recOn}); $("grec").textContent=recOn?"stop and save":"record"; };
+$("grec").onclick=()=>post({type:"record",on:!(st&&st.recording)});
 $("gmahreset").onclick=()=>{ if(confirm("Reset the consumed-mAh counter to zero?\n\nDo this when you fit a fresh, fully charged battery.")) post({type:"battery_reset"}); };
 $("arm").onclick=()=>post({type:"arm"});
 
@@ -538,8 +579,8 @@ $("logcopy").onclick=()=>{
   if(!t){ toast("the log is empty"); return; }
   copyText(t).then(()=>toast("copied "+t.split("\n").length+" log lines"),()=>toast("could not copy: select the text and copy it by hand"));
 };
-// ---------------------------------------------------------------- tabs (1 Body, 2 Legs, 3 Pad, 4 Status, 5 Log, 6 IMU, 7 Poses, 8 Camera Settings)
-const TABIDS={1:"tp1",2:"tp3",3:"tp4",4:"tp5",5:"tp6",6:"tp7",7:"tp8",8:"tp9","top":"topwrap","cam":"camwrap","3d":"viewwrap","pow":"graphwrap"};
+// ---------------------------------------------------------------- tabs (1 Body, 2 Legs, 3 Pad, 4 Status, 5 Log, 6 IMU, 7 Poses, 8 Camera Settings, 9 Scripts)
+const TABIDS={1:"tp1",2:"tp3",3:"tp4",4:"tp5",5:"tp6",6:"tp7",7:"tp8",8:"tp9",9:"tp10","top":"topwrap","cam":"camwrap","3d":"viewwrap","pow":"graphwrap"};
 const PHONETABS={"top":1,"cam":1,"3d":1,"pow":1};      // on a big screen these are always visible
 function showTab(n){
   n=String(n); if(!TABIDS[n] || (PHONETABS[n] && !document.documentElement.classList.contains("phone"))) n="1";
@@ -550,7 +591,7 @@ function showTab(n){
   dirty=true;
 }
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
-addEventListener("keydown",e=>{ if(e.target.tagName==="SELECT"||e.target.tagName==="INPUT"||e.ctrlKey||e.altKey||e.metaKey) return; if(TABIDS[e.key] && !PHONETABS[e.key]) showTab(e.key); });
+addEventListener("keydown",e=>{ if(e.target.tagName==="SELECT"||e.target.tagName==="TEXTAREA"||e.target.tagName==="INPUT"||e.ctrlKey||e.altKey||e.metaKey) return; if(TABIDS[e.key] && !PHONETABS[e.key]) showTab(e.key); });
 
 // ---------------------------------------------------------------- camera: the picture is only requested while it can be seen
 const vid={on:true,live:false,retry:0,seen:-1e9};
@@ -617,6 +658,95 @@ function place3d(){
   const side=c.contains("phone")?$("side"):$("slottop");        // the top view: Body tab, or its own tab on a phone
   if($("topwrap").parentNode!==side){ side.append($("topwrap")); dirty=true; }
 }
+// ---------------------------------------------------------------- Scripts tab
+const sc={name:"",where:"",saved:"",run:-1,line:-1,seen:0,ui:"",errs:[],lines:0,files:[]};
+const scRuns=()=>!!(st&&st.script&&(st.script.state==="running"||st.script.state==="stopping"));
+async function scPost(m){ try{ const r=await fetch("/api/script",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(m)}); return await r.json(); }catch(e){ return {ok:false,error:"network error"}; } }
+function scSay(t,cls){ $("sc_stat").textContent=t; $("sc_stat").className=cls||""; }
+const scDirty=()=>$("sc_text").value!==sc.saved;
+const scLeave=()=>!scDirty()||!$("sc_text").value.trim()||confirm("The changes in this script are not saved. Go on without them?");
+function scKeep(){ try{ localStorage.setItem("pxhexScript",JSON.stringify({name:$("sc_name").value,where:sc.where,saved:sc.saved,text:$("sc_text").value})); }catch(e){} }
+function scNums(force){
+  const n=$("sc_text").value.split("\n").length, line=scRuns()?st.script.line:0;
+  if(n!==sc.lines||force){ let h=""; for(let i=1;i<=n;i++) h+="<i>"+i+"</i>"; $("sc_nums").innerHTML=h; sc.lines=n; sc.line=-1; for(const e of sc.errs){ const x=$("sc_nums").children[e-1]; if(x) x.className="err"; } }
+  if(line!==sc.line){
+    const c=$("sc_nums").children; if(c[sc.line-1]) c[sc.line-1].classList.remove("run"); if(c[line-1]) c[line-1].classList.add("run"); sc.line=line;
+    const T=$("sc_text"), y=(line-1)*18; if(line&&document.activeElement!==T&&(y<T.scrollTop||y>T.scrollTop+T.clientHeight-40)) T.scrollTop=Math.max(0,y-60);
+  }
+  $("sc_nums").scrollTop=$("sc_text").scrollTop;
+}
+function scOpen(name,where,text){ sc.where=where; sc.saved=text; sc.savedName=where==="pi"?name:null; sc.errs=[]; $("sc_name").value=name; $("sc_text").value=text; $("sc_text").scrollTop=0; scNums(true); scKeep(); scPick(); }
+function scPick(){ const v=sc.where+"/"+$("sc_name").value, o=[...$("sc_file").options].find(x=>x.value===v); $("sc_file").value=o?v:""; $("sc_del").disabled=!(o&&sc.where==="pi"); }
+async function scList(){
+  let j; try{ j=await (await fetch("/api/scripts")).json(); }catch(e){ return; }
+  sc.files=j.scripts; const S=$("sc_file"); S.textContent="";
+  const o=document.createElement("option"); o.value=""; o.textContent="open a script..."; S.append(o);
+  [["pi","On the robot"],["shared",j.shared?"Shared folder":"Shared folder (not connected)"],["examples","Examples"]].forEach(([w,t])=>{
+    const g=document.createElement("optgroup"); g.label=t; j.scripts.filter(x=>x.where===w).forEach(x=>{ const p=document.createElement("option"); p.value=w+"/"+x.name; p.textContent=x.name; g.append(p); }); S.append(g); });
+  scPick();
+}
+async function scLoad(where,name){
+  try{ const j=await (await fetch("/api/script?where="+where+"&name="+encodeURIComponent(name))).json(); if(!j.ok){ toast(j.error); scPick(); return; } scOpen(name,where,j.text); scSay(where==="pi"?"":"Saving makes a copy on the robot."); }catch(e){ toast("network error"); }
+}
+$("sc_file").onchange=e=>{ const v=e.target.value, i=v.indexOf("/"); e.target.blur(); if(!v) return; if(!scLeave()){ scPick(); return; } scLoad(v.slice(0,i),v.slice(i+1)); };
+$("sc_ref").onclick=scList;
+async function scSave(name,text){
+  if(!name){ toast("give the script a name first"); $("sc_name").focus(); return false; }
+  const known=sc.where==="pi"&&sc.savedName===name;
+  let j=await scPost({op:"save",name,text,replace:known});
+  if(!j.ok&&j.exists){ if(!confirm("There is a script named \""+name+"\" on the robot already. Replace it?")) return false; j=await scPost({op:"save",name,text,replace:true}); }
+  if(!j.ok){ toast(j.error); return false; }
+  sc.savedName=j.name; await scList(); return j.name;
+}
+$("sc_save").onclick=async()=>{ const t=$("sc_text").value, n=await scSave($("sc_name").value.trim(),t); if(n){ sc.where="pi"; sc.saved=t; $("sc_name").value=n; scPick(); scKeep(); toast("saved on the robot"); } };
+$("sc_new").onclick=()=>{ if(scLeave()){ scOpen("","",""); scSay(""); $("sc_name").focus(); } };
+$("sc_up").onclick=()=>{ if(scLeave()) $("sc_pick").click(); };
+$("sc_pick").onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  if(f.size>200000){ toast("this file is too long for a script"); return; }
+  const text=(await f.text()).replace(/\r\n/g,"\n"); if(text.includes("\0")){ toast("this is not a text file"); return; }
+  const n=await scSave(f.name.replace(/\.[^.]*$/,"").replace(/[^\w .()-]/g,"_").replace(/\.\.+/g,".").replace(/^[^\w]+/,"").slice(0,60),text); if(n){ scOpen(n,"pi",text); scSay("Copied to the robot.","good"); }
+};
+$("sc_del").onclick=async()=>{ const n=$("sc_name").value.trim(); if(!confirm("Delete \""+n+"\" from the robot?")) return; const j=await scPost({op:"delete",name:n}); if(!j.ok){ toast(j.error); return; } scOpen("","",""); scList(); };
+async function scCheck(){
+  const j=await scPost({op:"check",text:$("sc_text").value}); if(!j.ok){ scSay(j.error,"bad"); return null; }
+  sc.errs=j.errors.map(e=>e[0]); scNums(true);
+  if(j.errors.length){ scSay(j.errors.slice(0,4).map(e=>"line "+e[0]+": "+e[1]).join("\n")+(j.errors.length>4?"\nand "+(j.errors.length-4)+" more":""),"bad"); return null; }
+  return j;
+}
+$("sc_stat").style.whiteSpace="pre-line";
+$("sc_check").onclick=async()=>{ if(await scCheck()) scSay("No mistakes found.","good"); };
+$("sc_run").onclick=async()=>{
+  if(scRuns()){ post({type:"script_stop"}); return; }
+  scSay(""); const c=await scCheck(); if(!c) return;
+  const f=["curl","sky","service"].filter(x=>c.uses.includes(x));
+  if(f.length&&!onStand()&&!confirm("This script uses "+f.join(", ")+".\n\n"+(f.includes("curl")?"Curl needs the robot off the floor. ":"")+"Is there about 40 cm clear around the robot's center, with nobody's fingers near the legs?")) return;
+  const j=await scPost({op:"run",name:$("sc_name").value.trim()||"unnamed",text:$("sc_text").value}); if(!j.ok) scSay(j.error,"bad");
+};
+$("sc_text").oninput=()=>{ sc.errs=[]; scNums(true); scKeep(); }; $("sc_name").oninput=()=>{ scKeep(); scPick(); }; $("sc_text").onscroll=()=>{ $("sc_nums").scrollTop=$("sc_text").scrollTop; };
+$("sc_text").onkeydown=e=>{ if(e.key==="Tab"&&!e.shiftKey&&!e.ctrlKey){ e.preventDefault(); document.execCommand("insertText",false,"  "); } else if((e.ctrlKey||e.metaKey)&&e.key==="s"){ e.preventDefault(); $("sc_save").click(); } else if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){ e.preventDefault(); $("sc_run").click(); } };
+$("sc_big").onclick=()=>{ $("sc_big").textContent=$("tp10").classList.toggle("big")?"smaller":"bigger"; scNums(); };
+setInterval(()=>{ if(scRuns()) post({type:"script_alive"},true); },1000);      // the robot stops a script when no page is left to watch it
+function scUi(){
+  const s=st.script; if(!s) return;
+  const on=scRuns(), first=sc.run<0;
+  if(s.id!==sc.run){ sc.run=s.id; sc.seen=0; $("sc_out").textContent=""; if(first&&!on) sc.ui=JSON.stringify(s.ui||0)+s.id; }
+  const fresh=s.log.filter(x=>x[0]>sc.seen);
+  if(fresh.length){ sc.seen=fresh[fresh.length-1][0]; const O=$("sc_out"), end=O.scrollTop+O.clientHeight>=O.scrollHeight-20; O.textContent=(O.textContent+fresh.map(x=>x[1]).join("\n")+"\n").slice(-20000); if(end) O.scrollTop=O.scrollHeight; }
+  const u=JSON.stringify(s.ui||0)+s.id;
+  if(s.ui&&u!==sc.ui){ if("robot" in s.ui) setHud("hud3d",s.ui.robot); if("horizon" in s.ui) setHud("hud",s.ui.horizon); if("camera" in s.ui&&vid.on!==s.ui.camera) $("camonoff").click(); } sc.ui=u;
+  const b=$("sc_run"), t=s.state==="stopping"?"Stopping...":on?"Stop":"Run"; if(b.textContent!==t){ b.textContent=t; b.className=on?"halt":"go"; }
+  b.disabled=s.state==="stopping"||(!on&&!!(info.needs_arm&&!st.armed));
+  const key=s.id+s.state+(on?s.line+"/"+Math.floor(s.time):"")+(s.error||"");
+  if(key!==sc.key){ const was=sc.key; sc.key=key;
+    if(on) scSay("Running "+s.name+", line "+s.line+", "+Math.floor(s.time)+" s");
+    else if(was!==undefined&&s.state==="done") scSay("Finished "+s.name+" after "+s.time.toFixed(1)+" s.","good");
+    else if(was!==undefined&&s.state==="stopped") scSay("Stopped at line "+s.line+(s.error?": "+s.error:"")+".");
+    else if(was!==undefined&&s.state==="error"){ scSay("Stopped. "+s.error,"bad"); sc.errs=[s.line]; scNums(true); } }
+  if($("tp10").offsetParent) scNums();
+}
+try{ const k=JSON.parse(localStorage.getItem("pxhexScript")||"null"); if(k){ $("sc_name").value=k.name||""; $("sc_text").value=k.text||""; sc.where=k.where||""; sc.saved=k.saved||""; if(sc.where==="pi") sc.savedName=k.name; } }catch(e){}
+scNums(true); scList();
 // ---------------------------------------------------------------- IMU tab
 let imuTilt=false; try{ imuTilt=localStorage.getItem("pxhexTilt")==="1"; }catch(e){}
 $("i_tilt").checked=imuTilt;
@@ -695,7 +825,7 @@ makePad("padMove",(x,y)=>{inp.pad=[-y,-x]});   // up = forward, left = +y (count
 makePad("padTurn",(x,y)=>{inp.turn=Math.abs(x)<0.12?0:-x; inp.pitch=stickPitch(y,0.25)});
 const KEYS={w:1,s:1,a:1,d:1,q:1,e:1,arrowup:1,arrowdown:1,arrowleft:1,arrowright:1};
 addEventListener("keydown",e=>{
-  if(e.target.tagName==="SELECT") return;
+  if(e.target.tagName==="SELECT"||e.target.tagName==="TEXTAREA"||e.target.id==="sc_name") return;      // typing, not driving (the space bar is E-STOP everywhere else)
   const k=e.key.toLowerCase();
   if(e.code==="Space"){ e.preventDefault(); post({type:"estop"}); return; }
   if(KEYS[k]){ e.preventDefault(); inp.keys.add(k); }
@@ -800,9 +930,10 @@ function ui(){
   $("fault").textContent=st.fault||""; $("fault").title=st.fault||"";
   if(st.speed){ $("spd").textContent=st.speed.mm_s.toFixed(0); $("spdx").textContent=st.speed.mm_s>3?"("+(st.speed.mm_s/10).toFixed(1)+" cm/s, forward "+st.speed.vx.toFixed(0)+", left "+st.speed.vy.toFixed(0)+")":""; }
   const standing=(st.state==="STANDING"||st.state==="WALKING");
+  scUi(); { const t=st.recording?"stop and save":"record"; if($("grec").textContent!==t) $("grec").textContent=t; }
   const locked=!!(info.needs_arm&&!st.armed);
   $("lockbar").style.display=locked?"flex":"none";
-  const posed=(st.state==="CURLED"||st.state==="SKY"||st.state==="SERVICE"), folding=(st.state==="CURLING"||st.state==="RAISING"||st.state==="SPREADING");
+  const posed=(st.state==="CURLED"||st.state==="SKY"||st.state==="SERVICE"||st.state==="SCRIPTED"), folding=(st.state==="CURLING"||st.state==="RAISING"||st.state==="SPREADING");
   $("stand").disabled=!(st.state==="SLEEP"||posed)||locked; $("sit").disabled=!(standing||((posed||folding)&&!locked))||st.sit_pending;
   const free=st.state==="STANDING"&&!st.settling&&!st.autotrim&&!st.show&&!st.sit_pending, air=free&&onStand();
   [["curl","CURLED"],["sky","SKY"],["service","SERVICE"]].forEach(([k,s])=>{ $(k).disabled=!(st.state==="SLEEP"||(posed&&st.state!==s)||air||(k==="curl"&&st.asleep))||locked; $("p_"+k).classList.toggle("now",st.state===s); });
@@ -810,7 +941,7 @@ function ui(){
   ["wave","dance","twist","hula","tap"].forEach(k=>{ const on=st.show===k; $(k).disabled=!(on||(free&&!st.low_v))||locked; const t=on?"Stop":k[0].toUpperCase()+k.slice(1); if($(k).textContent!==t) $(k).textContent=t; (k==="wave"?$("p_wave"):$(k)).classList.toggle("now",on); });
   $("lowv").style.display=st.low_v?"flex":"none"; if(st.low_v) $("lowvt").textContent="Low voltage ("+st.low_v.min_v.toFixed(1)+" V): speed limited to "+st.low_v.speed.toFixed(2);
   if(st.speed_set!==undefined&&performance.now()-spdT>1200&&Math.abs(+$("speed").value-st.speed_set)>0.02){ $("speed").value=st.speed_set; speedText(st.speed_set); }
-  { const t=locked?"Motion is locked: press YES first.":st.state==="FAULT"?"Clear the fault first.":st.show?"Moving the stick also stops it.":st.low_v&&standing?"Low voltage: lift the speed limit in the Body tab before Wave or a dance.":air?"On the stand: choose a pose.":standing?(onStand()?"Stop walking, then choose a pose.":"Wave and the dances work from here. For the others press Sit first."):st.state==="RISING"?"Standing up...":st.state==="SITTING"?"Sitting down...":folding?"Moving...":st.asleep?(st.curl_loose?"Asleep, but a leg has moved. Press Curl and sleep again to tuck it in.":"Asleep: the servos are off. Sit or Stand wakes it."):posed?"Sit or Stand brings the legs back.":onStand()?"On the stand: choose a pose.":"Choose a pose. Wave and the dances need the robot standing."; if($("posehint").textContent!==t) $("posehint").textContent=t; }
+  { const t=locked?"Motion is locked: press YES first.":st.state==="FAULT"?"Clear the fault first.":st.show?"Moving the stick also stops it.":st.low_v&&standing?"Low voltage: lift the speed limit in the Body tab before Wave or a dance.":air?"On the stand: choose a pose.":standing?(onStand()?"Stop walking, then choose a pose.":"Wave and the dances work from here. For the others press Sit first."):st.state==="RISING"?"Standing up...":st.state==="SITTING"?"Sitting down...":folding?"Moving...":st.asleep?(st.curl_loose?"Asleep, but a leg has moved. Press Curl and sleep again to tuck it in.":"Asleep: the servos are off. Sit or Stand wakes it."):st.state==="SCRIPTED"?"A script has placed the legs. Sit or Stand brings them back.":posed?"Sit or Stand brings the legs back.":onStand()?"On the stand: choose a pose.":"Choose a pose. Wave and the dances need the robot standing."; if($("posehint").textContent!==t) $("posehint").textContent=t; }
   $("clear").style.display=st.state==="FAULT"?"inline-block":"none";
   $("gait").disabled=(st.state==="WALKING"); if(document.activeElement!==$("gait")) $("gait").value=st.gait;
   ["height","roll","pitch","yaw","level"].forEach(k=>$(k).disabled=!standing||!!st.show);

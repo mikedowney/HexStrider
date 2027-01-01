@@ -80,6 +80,7 @@ svg text{font-family:system-ui,sans-serif}
   <a href="#stand">9 Stand-up, re-plant, current balance</a>
   <a href="#driver">10 Servo driver</a>
   <a href="#gui">11 Web GUI, API and gamepad</a>
+  <a class="sub" href="#scripts">Scripts</a>
   <a href="#deploy">12 Installation and operation</a>
   <a href="#config">13 Configuration reference</a>
   <a href="#safety">14 Safety design</a>
@@ -101,6 +102,7 @@ svg text{font-family:system-ui,sans-serif}
 <tr><th>Layer</th><th>File</th><th>What it does</th></tr>
 <tr><td>Entry point</td><td><code>run.py</code></td><td>Reads <code>config.json</code>, builds the driver, starts the control loop thread, the web server, the gamepad reader, and handles shutdown.</td></tr>
 <tr><td>Kinematics</td><td><code>pxhex/kinematics.py</code></td><td>Leg forward/inverse kinematics, frames, body pose transforms, joint limits.</td></tr>
+<tr><td>Scripts</td><td><code>pxhex/script.py</code></td><td>The script language: parser, runner inside the control loop, script files.</td></tr>
 <tr><td>Gait</td><td><code>pxhex/gait.py</code></td><td>Tripod, ripple and wave gaits: foot targets from a velocity command.</td></tr>
 <tr><td>Robot</td><td><code>pxhex/robot.py</code></td><td>State machine, stand-up sequence, foot settle, current balancing, safety layer, telemetry snapshot.</td></tr>
 <tr><td>Drivers</td><td><code>pxhex/drivers.py</code>, <code>hwdriver.py</code>, <code>dynamixel.py</code>, <code>simbus.py</code></td><td>Simulated servos; the real Dynamixel Protocol 2.0 driver; the serial bus; an emulated servo bus for testing the real driver code.</td></tr>
@@ -618,6 +620,7 @@ foot(s)   = R( -yaw&middot;s ) &middot; ( home - offset(s) )</div>
 <tr><td>SKY</td><td>Sky pose held with torque on. Sit brings the legs down; Stand brings them down first and then does the normal stand-up. Shut down also brings them down first. <b>E-STOP lets go of the legs, and they fall outward.</b></td></tr>
 <tr><td>SPREADING</td><td>Stretches the legs out into the service pose, with the same check for obstacles.</td></tr>
 <tr><td>SERVICE</td><td>Service pose held with torque on. Sit, Stand, Curl and Sky leave it. Shut down brings the legs in first. <b>E-STOP lets go of the legs, and they drop.</b></td></tr>
+<tr><td>SCRIPTED</td><td>A <a href="#scripts">script</a> has placed single legs from sitting or a folded pose; torque holds them. Sit, Stand and the poses leave it.</td></tr>
 <tr><td>FAULT</td><td>Torque off. Entered by E-STOP, a driver/bus error, a servo hardware error or an internal exception. Leaves only through Clear fault.</td></tr>
 </table>
 <p>Sit cannot be pressed while RISING. Stand is refused until YES has been pressed (real robot) and from any state but SLEEP, CURLED, SKY or SERVICE. Curl, Sky and Service are accepted from SLEEP (sit first) and from each other, and straight from STANDING when the feet are in the air (<a href="#feetair">below</a>). Torque-on is done by the driver in a safe way: it reads every servo, copies the present position into the goal position <i>before</i> turning torque on, and refuses if any servo moves more than 3&deg; when it comes on.</p>
@@ -685,7 +688,7 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <li><b>MOTION LOCKED bar</b> (real robot): nothing can stand until <b>YES - enable motion</b> is pressed (or Options on the pad).</li>
 <li><b>Left side:</b> the camera picture and the supply voltage/current graph with battery estimate. The page fits one screen with no scrolling.</li>
 <li><b>Camera:</b> it has the whole area above the graph. The <b>3D view</b> (drag to rotate, wheel to zoom) is in the Body tab; without a camera it takes the big area instead, and on a phone the 3D view and the top view have their own tabs. The <b>Camera Settings</b> tab has stop, flip (upside down), focus, frame rate, size, exposure, shutter, gain and color controls, all remembered. It also switches the two displays drawn over the picture on or off: the walking robot at the bottom left, seen from behind, and the artificial horizon with the heading at the bottom right (both also have a button, in the Body and IMU tabs). The browser draws them, so they cost the Pi nothing. The horizon disappears when the IMU sends no data. A new setting restarts the camera, which takes about a second. <code>pxhex/camera.py</code> runs <code>rpicam-vid</code> at low priority and passes its JPEG frames on, newest first, so a slow link skips frames instead of lagging. The camera runs only while someone is watching.</li>
-<li><b>Right side:</b> the two touch joysticks (move; turn and pitch, where up tips the nose down by up to 10&deg; and letting go levels it) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-8: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims, the 3D view and the top view), <b>2 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>3 Pad</b> (gamepad status and set-up buttons), <b>4 Status</b> (telemetry), <b>5 Log</b> (the event log, newest first, with a Copy button), <b>6 IMU</b> (artificial horizon, roll, pitch, heading, Set level, Zero heading, which way the board faces, and an option to tilt the 3D robot), <b>7 Poses</b> (Curl and sleep, Sky, Service, Wave and the dances with their tempo), <b>8 Camera Settings</b>. The last tab used is remembered.</li>
+<li><b>Right side:</b> the two touch joysticks (move; turn and pitch, where up tips the nose down by up to 10&deg; and letting go levels it) and the ground speed stay fixed at the top. Below them are tabs, also selectable with keys 1-9: <b>1 Body</b> (gait, speed, height, roll, pitch, yaw, Reset body pose, Auto-trim feet, Clear trims, the 3D view and the top view), <b>2 Legs</b> (table of all servos; the view button cycles position, error, current, temperature and servo registers), <b>3 Pad</b> (gamepad status and set-up buttons), <b>4 Status</b> (telemetry), <b>5 Log</b> (the event log, newest first, with a Copy button), <b>6 IMU</b> (artificial horizon, roll, pitch, heading, Set level, Zero heading, which way the board faces, and an option to tilt the 3D robot), <b>7 Poses</b> (Curl and sleep, Sky, Service, Wave and the dances with their tempo), <b>8 Camera Settings</b>. The last tab used is remembered.</li>
 <li><b>Phone:</b> on a touch screen under about 520 px the page switches layout. Portrait: joysticks on top, a Stand/Sit row in the header, the tabs below (with extra <b>Camera</b>, <b>3D</b> and <b>Power</b> tabs), and a full-width E-STOP bar at the bottom. Landscape: joysticks at the edges, E-STOP in the top bar. The 3D view rotates with one finger and pinch-zooms with two.</li>
 <li><b>Recorder:</b> record up to 2 min at 50 Hz and save <code>walk_record.csv</code> (to the NAS <code>results</code> folder if mounted): time, dt, state, stride, phase, volts, amps, commanded/measured angle and current of every joint.</li>
 </ul>
@@ -719,11 +722,14 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <tr><td><code>GET /api/state</code></td><td>one full snapshot (JSON)</td></tr>
 <tr><td><code>GET /api/events</code></td><td>server-sent events: a snapshot about 20 times a second</td></tr>
 <tr><td><code>GET /api/history</code></td><td>the last 15 minutes of supply voltage/current</td></tr>
+<tr><td><code>GET /api/scripts</code>, <code>GET /api/script?where=&amp;name=</code></td><td>the lists of scripts; the text of one</td></tr>
+<tr><td><code>POST /api/script</code></td><td>JSON with <code>op</code> = check, run, save or delete, and <code>name</code>, <code>text</code>, <code>replace</code></td></tr>
 <tr><td><code>POST /api/cmd</code></td><td>one JSON command (body at most 4 KB). Response <code>{"ok":true,"message":...}</code>; refusals are HTTP 409 with <code>"error"</code>.</td></tr>
 </table>
 <table>
 <tr><th>Command (<code>"type"</code>)</th><th>Fields</th><th>Notes</th></tr>
 <tr><td>move</td><td>x, y, w in [-1, 1]</td><td>forward, left, counter-clockwise; must be re-sent more often than every 0.5 s</td></tr>
+<tr><td>script_stop, script_alive</td><td></td><td>stop the script; sent every second by an open page while one runs</td></tr>
 <tr><td>tempo</td><td><code>value</code> 0.6 to 1.5</td><td>speed of the dances</td></tr>
 <tr><td>stand, sit, curl, sky, service, wave, dance, twist, hula, tap, estop, clear, low_voltage_clear</td><td></td><td>as the buttons</td></tr>
 <tr><td>imu_level, imu_zero, imu_unlevel</td><td></td><td>store the present position as level; heading = 0; forget the level</td></tr>
@@ -744,6 +750,63 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <p>The server uses only the Python standard library, handles clients on separate threads, and is tested under 8 clients hammering commands while the control loop stays at its 20 ms target.</p>
 
 <!-- ======================================================== 12 -->
+<h2 id="scripts">Scripts</h2>
+<p>The <b>Scripts</b> tab runs small text programs, so new moves can be tried without installing anything. A script can do what the buttons and sliders do, and it can also place single feet and single joints. Six examples come with the program.</p>
+<h3>Using the tab</h3>
+<ul>
+<li><b>Where scripts are:</b> <i>On the robot</i> (<code>~/.pxhex/scripts</code>, kept through updates), <i>Shared folder</i> (<code>/mnt/HexapodShare/scripts</code>, or <code>script.shared_dir</code> in <code>config.json</code>; read only) and <i>Examples</i> (read only). <b>save</b> always writes to the robot. <b>upload</b> copies a text file from your computer or phone to the robot and opens it. <b>refresh</b> reads the lists again.</li>
+<li><b>Check</b> looks for mistakes and names their lines; nothing moves. <b>Run</b> checks first. While a script runs its line is marked green, <b>Stop</b> ends it, and what it says appears at the bottom. <b>bigger</b> gives the editor the large area. Ctrl+S saves, Ctrl+Enter runs or stops.</li>
+<li>The space bar is E-STOP everywhere except while you type in the editor or the name box.</li>
+</ul>
+<h3>What stops a script</h3>
+<ul>
+<li>Stop, Sit, moving a stick, E-STOP and Shut down. Walking stops, lifted feet go home, a recording is saved. The body keeps its last height and tilt (Reset body pose levels it).</li>
+<li>No open page has answered for 5 seconds. Keep the page open, and the phone awake.</li>
+<li>A mistake found while running: a value out of range, or a place that a foot cannot reach.</li>
+<li>A leg that is blocked: more than 1600 mA for 0.3 s, or more than 30&deg; behind for 0.4 s, while the script holds feet or joints itself.</li>
+</ul>
+<p>Joint limits, the joint speed limit, the low-voltage speed limit and the YES button work as always; a script cannot change them, press YES, clear a fault or shut the robot down. <b>Direct leg and foot moves are allowed on the floor too, and nothing checks the balance:</b> keep at least three feet down, spread around the body. Try new scripts on the stand first.</p>
+<h3>Rules of the language</h3>
+<p>One command per line. Capital letters make no difference. Everything after <code>#</code> is a note. Commands run one after the other: a move is finished before the next line starts. Angles are degrees, lengths mm, times seconds.</p>
+<table>
+<tr><th>Command</th><th>What it does</th></tr>
+<tr><td><code>stand</code> <code>sit</code> <code>curl</code> <code>sky</code> <code>service</code> <code>wave</code></td><td>As the buttons, and waits until it is done. From standing on the floor, sit before curl, sky and service.</td></tr>
+<tr><td><code>dance</code> <code>twist</code> <code>hula</code> <code>tap</code> [<code>for 10</code>]</td><td>Once through, or for that many seconds (60 at most).</td></tr>
+<tr><td><code>walk forward 0.5 left 0.2 turn 0.1</code> [<code>for 3</code>]</td><td>Moves the sticks: forward, backward, left, right, turn (+ = left), each 0 to 1. With <code>for</code> the next line starts after that time and the stick is let go. Without it the robot walks on until <code>stop</code>, another <code>walk</code>, or a command that needs it still. <code>turn 0.5</code> alone also works.</td></tr>
+<tr><td><code>stop</code></td><td>Stops walking and waits until all feet are down.</td></tr>
+<tr><td><code>speed 1.5</code> <code>tempo 1.2</code> <code>gait ripple</code></td><td>The sliders and the gait menu (tripod, ripple, wave).</td></tr>
+<tr><td><code>leg RF coxa 10 femur -70 tibia -5 over 0.8</code></td><td>Joint angles of one or more legs. Joints that are not named stay where they are. Coxa + turns to the left seen from above, femur - is up, tibia - stretches the leg out. From standing the other legs keep standing. From sitting, curl, sky or service the robot goes into the state SCRIPTED, where every leg can be placed; <code>sit</code>, <code>stand</code> or another pose leaves it.</td></tr>
+<tr><td><code>foot LM x 10 y 0 up 30 over 0.3</code></td><td>From standing: a foot, measured from its normal place. x forward, y left, up. &plusmn;60 mm, and -20 to 80 mm up.</td></tr>
+<tr><td><code>body x 0 y 0 height 95 roll 0 pitch 0 yaw 8 over 1</code></td><td>The body over its feet. Roll + = left side up, pitch + = nose down, yaw + = to the left. x, y &plusmn;40; height 50 to 110; roll, pitch &plusmn;15; yaw &plusmn;20. <code>height 80</code> alone also works.</td></tr>
+<tr><td><code>home</code> <code>level</code> [<code>over 1</code>]</td><td>home: feet and legs back to where the gait has them (needed before walking). level: body back to normal.</td></tr>
+<tr><td><code>wait 0.5</code><br><code>wait until heading &gt; 90 max 10</code></td><td>Waits. With <code>max</code> it goes on after that time, and <code>timed_out</code> is then 1.</td></tr>
+<tr><td><code>record start "name"</code> <code>record stop</code></td><td>Recording, saved as <code>name.csv</code> next to <code>walk_record.csv</code> (which is used without a name). 3 minutes at most. The last column is the line of the script. If a recording is running already, the script says so and goes on: that recording continues, and the matching <code>record stop</code> leaves it running.</td></tr>
+<tr><td><code>say "volts", volts</code></td><td>Writes texts and values in the output box.</td></tr>
+<tr><td><code>autotrim</code> <code>cleartrim</code> <code>battery reset</code> <code>lowvoltage clear</code> <code>imu zero</code> <code>imu level</code></td><td>As the buttons.</td></tr>
+<tr><td><code>camera ev 1</code> <code>camera flip</code> <code>camera reset</code></td><td>Camera settings: size, fps, quality, autofocus, lens, ev, exposure, shutter, gain, brightness, contrast, saturation, sharpness, awb.</td></tr>
+<tr><td><code>show robot off</code> <code>show horizon on</code> <code>show camera on</code></td><td>What the page shows.</td></tr>
+<tr><td><code>exit</code> <code>estop</code></td><td>Ends the script; cuts the servo power.</td></tr>
+</table>
+<p><code>over</code> is the time for the move, with a soft start and end; without it 0.5 s. A move that is too fast for the joints takes longer. <b>Legs:</b> LF LM LB RF RM RB, all, left, right, front, middle, back, tripod1 (LF RM LB), tripod2 (RF LM RB), several with commas, or a number 1 to 6 once around the robot (LF LM LB RB RM RF).</p>
+<h3>Values, sensors and blocks</h3>
+<p>Every number can be a formula: <code>+ - * / % **</code>, brackets, <code>&lt; &lt;= &gt; &gt;= == !=</code>, <code>and or not</code>, and sin cos tan asin acos atan2 (in degrees), sqrt abs min max round floor clamp(v, low, high) random(a, b) smooth(0..1) anglediff(a, b) ramp(t, length, edge). <code>set size = 12</code> makes a name for a value.</p>
+<p><b>Sensors:</b> volts, amps, battery (%), temperature (hottest servo), heading (+ = turned left, -180 to 180), tilt_roll, tilt_pitch, speed_now (mm/s), height_now, standing, walking, on_stand, on_floor, time (since the start), and per joint angle(RF, femur), target(RF, femur), ma(RF, femur), temp(RF, femur).</p>
+<table>
+<tr><th>Block (closed with <code>end</code>)</th><th>What it does</th></tr>
+<tr><td><code>repeat 3</code>, <code>repeat 6 as i</code>, <code>repeat forever</code>, <code>while volts &gt; 11</code></td><td>Loops. i counts from 1. <code>break</code> leaves the loop.</td></tr>
+<tr><td><code>if amps &gt; 5</code> ... <code>else if</code> ... <code>else</code></td><td>Choices.</td></tr>
+<tr><td><code>together</code></td><td>The moves inside start at the same moment; the block ends with the longest.</td></tr>
+<tr><td><code>during 8</code></td><td>Runs its lines 50 times a second for 8 seconds, with <code>t</code> = seconds since the block began. Moves are set at once. This is how the built-in dances work.</td></tr>
+<tr><td><code>define hop n high</code>, then <code>do hop 3, 40</code></td><td>Your own command with values.</td></tr>
+</table>
+<pre>set size = 12
+stand
+record start "bigger_twist"
+during 8
+  body yaw size * sin(360 * t) * ramp(t, 8)     # one twist a second, soft start and end
+end
+record stop</pre>
+
 <h2 id="deploy">12 Installation and operation</h2>
 <h3>12.1 Files on the Pi</h3>
 <table>
@@ -833,6 +896,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td><code>test_hardware.py</code></td><td>the real servo driver against the emulated bus: packets, CRC, torque rules, error handling</td></tr>
 <tr><td><code>test_gamepad.py</code></td><td>button and axis mapping, learning, disconnects</td></tr>
 <tr><td><code>test_server.py</code></td><td>HTTP/SSE, bad input, concurrency and loop timing</td></tr>
+<tr><td><code>test_script.py</code></td><td>scripts: every mistake with its line, every command, timing and positions, stopping at any moment, random scripts against the joint limits, the examples</td></tr>
 <tr><td><code>test_shows.py</code></td><td>wave, dance and service pose: limits, balance, no slipping, stopping at any moment; low-voltage speed limit</td></tr>
 <tr><td><code>test_stand_detect.py</code></td><td>on the stand or on the floor: detection from the femur currents, poses straight from standing, forgetting it when the robot is moved</td></tr>
 <tr><td><code>test_sky.py</code></td><td>sky pose: margins, clear of the floor, obstacles, no jumps from legs raised by hand, shutdown</td></tr>
@@ -889,6 +953,8 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>0.6.9</td><td><b>Curl</b> folds tighter, so the legs are less likely to sag with the power off.</td></tr>
 <tr><td>0.6.10</td><td>Curl is now <b>Curl and sleep</b>: the servos switch off once the legs are folded. Gentler re-planting of the feet after standing up, for smaller voltage dips.</td></tr>
 <tr><td>0.6.11</td><td>Faster <b>Dance</b>, new <b>Twist</b>, <b>Hula</b> and <b>Tap</b>, tempo slider. Dances repeat for up to a minute. A leg that has dropped is lifted slowly when standing up.</td></tr>
+<tr><td>0.7.0</td><td><b>Scripts</b> tab: a small language for testing moves without installing a new version.</td></tr>
+<tr><td>0.7.1</td><td>A script no longer stops when a recording is running already.</td></tr>
 </table>
 <p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>
 

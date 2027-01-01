@@ -1,0 +1,16 @@
+# The Tap dance with higher, slower steps. Legs 1 to 6 go once around the robot.
+
+set high = 40          # mm
+set rise = 0.25        # seconds up, and the same down
+
+define tap n
+  foot n up high over rise
+  foot n up 0 over rise
+end
+
+stand
+repeat 2
+  repeat 6 as i
+    do tap i
+  end
+end

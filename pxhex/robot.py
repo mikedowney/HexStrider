@@ -10,6 +10,7 @@ States:   SLEEP     legs folded (or unknown after power-up / e-stop); nothing mo
           SKY       all legs pointing up, torque holds them; Sit or Stand bring them down again
           SPREADING stretching the legs out sideways
           SERVICE   legs straight out at hip height, torque holds them
+          SCRIPTED  a script has moved single legs from a sitting or folded pose; torque holds them, Sit or Stand leave it
           FAULT     e-stop or driver error: torque off, nothing moves until 'clear'
 Every motion starts from the MEASURED joint positions and is rate-limited, so nothing can snap to a pose.
 """
@@ -22,8 +23,9 @@ import time
 from .kinematics import Geometry, BodyPose, IKError
 from .battery import BatteryEstimator
 from .gait import GaitEngine, GAITS
+from .script import ScriptRunner
 
-STATES = ("SLEEP", "RISING", "STANDING", "SITTING", "CURLING", "CURLED", "RAISING", "SKY", "SPREADING", "SERVICE", "FAULT")
+STATES = ("SLEEP", "RISING", "STANDING", "SITTING", "CURLING", "CURLED", "RAISING", "SKY", "SPREADING", "SERVICE", "SCRIPTED", "FAULT")
 FOLDS = {"curl": ("CURLING", "CURLED"), "sky": ("RAISING", "SKY"), "service": ("SPREADING", "SERVICE")}   # pose name: (state while moving, state when there)
 FOLDING = tuple(v[0] for v in FOLDS.values())
 FOLDED = tuple(v[1] for v in FOLDS.values())
@@ -168,6 +170,8 @@ class Robot(object):
         self.state = "SLEEP"
         self.fault = None
         self.torque_on = False
+        self.rec = None
+        self.script = ScriptRunner(self)
         self.fold = "curl"                                                        # the pose last asked for: curl or sky
         self.sky_time_s = max(1.0, float(cfg["pose"].get("sky_time_s", 4.0)))     # the tibias swing 125 degrees, so take it gently
         self.curl_sleep = float(cfg["pose"].get("curl_sleep_s", 2.0))              # curled this long: torque off (0 = keep holding)
@@ -250,6 +254,21 @@ class Robot(object):
         """Dispatch one command dict from the UI. Returns a short message; raises CommandError if refused."""
         with self.lock:
             kind = msg.get("type")
+            if kind == "script_stop":
+                self.script.stop()
+                return "stopping"
+            if kind == "script_alive":
+                self.script.alive()
+                return "ok"
+            if self.script.running:                                  # what a person does while a script runs
+                if kind == "move":
+                    if any(_finite(msg.get(k)) and msg.get(k) for k in ("x", "y", "w")):
+                        self.script.stop("the stick was moved")
+                    return "ok"
+                if kind in ("sit", "shutdown", "disarm"):
+                    self.script.stop("%s was pressed" % kind)
+                elif kind not in ("estop", "speed", "tempo", "record", "battery_reset", "low_voltage_clear", "arm"):
+                    raise CommandError("a script is running: stop it first")
             if kind == "shutdown":
                 if self.shutdown_cb is None:
                     raise CommandError("shutdown is not available here")
@@ -287,8 +306,7 @@ class Robot(object):
             if kind == "disarm":
                 return self.cmd_arm(False)
             if kind == "battery_reset":
-                self.battery.reset(); self.save_battery(); self.lowv = None; self._note("battery counter reset (fresh battery)")
-                return "battery counter reset"
+                return self.reset_battery()
             if kind == "record":
                 return self.cmd_record(bool(msg.get("on")))
             if kind == "speed":
@@ -301,7 +319,11 @@ class Robot(object):
                 return self.cmd_trim_clear()
             raise CommandError("unknown command %r" % (kind,))
 
-    REC_MAX = 6000                                             # 2 minutes at 50 Hz
+    def reset_battery(self):
+        self.battery.reset(); self.save_battery(); self.lowv = None; self._note("battery counter reset (fresh battery)")
+        return "battery counter reset"
+
+    REC_MAX = 9000                                             # 3 minutes at 50 Hz
 
     def cmd_record(self, on):
         """Start/stop a walk recording: commanded vs measured joints, command age, gait phase, loop timing."""
@@ -311,22 +333,27 @@ class Robot(object):
             self._note("recording started")
             return "recording"
         rows = getattr(self, "rec", None)
+        self.script.recording = False
         self.rec = None
         if not rows:
             return "nothing recorded"
-        path = self.record_path
+        return self.write_recording(rows, self.record_path)
+
+    def write_recording(self, rows, path):
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
         except OSError:
-            path = os.path.join(os.path.expanduser("~/.pxhex"), "walk_record.csv"); os.makedirs(os.path.dirname(path), exist_ok=True)
+            path = os.path.join(os.path.expanduser("~/.pxhex"), os.path.basename(path)); os.makedirs(os.path.dirname(path), exist_ok=True)
         head = ["t", "dt_ms", "state", "cmd_age_s", "cmd_x", "cmd_y", "cmd_w", "stride_x", "stride_y", "yaw", "phase", "lift", "limiter", "volts", "amps"]
         for n in self.geo.leg_order:
             for j in ("coxa", "femur", "tibia"):
                 head += ["%s_%s_cmd" % (n, j), "%s_%s_meas" % (n, j), "%s_%s_ma" % (n, j)]
         with open(path, "w") as f:
-            f.write(",".join(head) + "\n")
-            for r in rows:
+            f.write(",".join(head + ["script_line"]) + "\n")
+            for i, r in enumerate(rows):
                 f.write(",".join(str(v) for v in r) + "\n")
+                if i % 20 == 0:
+                    time.sleep(0)                              # let the control loop in
         self._note("recording saved: %s (%d rows)" % (path, len(rows)))
         return "saved %s (%d rows)" % (path, len(rows))
 
@@ -345,6 +372,7 @@ class Robot(object):
                 row.append(round(math.degrees(c[j]), 1))
                 row.append(round(math.degrees(m[j]), 1) if m else "")
                 row.append(ma[j] if ma[j] is not None else "")
+        row.append(self.script.line if self.script.running else "")
         return row
 
     def cmd_move(self, x, y, w):
@@ -384,7 +412,7 @@ class Robot(object):
             return "already standing"
         if self.state == "SITTING" or self.state in FOLDING:
             raise CommandError("busy " + {"SITTING": "sitting down", "CURLING": "curling", "RAISING": "raising the legs", "SPREADING": "spreading the legs"}[self.state])
-        from_sky = self.state in ("SKY", "SERVICE")
+        from_sky = self.state in ("SKY", "SERVICE", "SCRIPTED")
         self.pose = BodyPose(z=_clamp(self.pose_target.z, *self.geo.height_range))
         self.pose_target = self.pose.copy()
         target = self._home_joints(self.pose)          # raises CommandError if unreachable
@@ -453,7 +481,7 @@ class Robot(object):
             self.feet_loaded = None; self._gr_t = 0.0
             return
         if self.state == "STANDING":
-            if self.gait.moving or self.settle is not None or self.autotrim is not None or self.show is not None:
+            if self.gait.moving or self.settle is not None or self.autotrim is not None or self.show is not None or self.script.layered or self.script.body is not None:
                 self._gr_t = 0.0                       # keep the last answer while walking
                 return
             f = self._femur_ma()
@@ -511,7 +539,7 @@ class Robot(object):
             if self.gait.moving or self.settle is not None or self.autotrim is not None or self.show is not None:
                 raise CommandError("stop moving first, then " + name)
             self.cmd = (0.0, 0.0, 0.0); self.sit_pending = False       # goes through the sitting pose (FOLD2 below)
-        elif self.state != "SLEEP" and self.state not in FOLDED:
+        elif self.state not in ("SLEEP", "SCRIPTED") + FOLDED:
             raise CommandError("sit down first, then " + name)
         else:
             self._power_up()
@@ -580,7 +608,7 @@ class Robot(object):
             raise CommandError("clear the fault first")
         if self.state in ("SLEEP", "SITTING"):
             return "already sitting"
-        if self.state in FOLDING or self.state in FOLDED:
+        if self.state in FOLDING + FOLDED + ("SCRIPTED",):
             if not self.armed:
                 raise CommandError("motion is locked: confirm with YES in the web page first")
             up = self.state not in ("CURLING", "CURLED")
@@ -877,6 +905,7 @@ class Robot(object):
         # Start from the last COMMANDED pose so the command stream stays continuous. (cmd_stand has already set
         # q_cmd to the measured pose when the torque was just enabled, which is the only case that matters.)
         q0 = self.q_cmd
+        self.script.forget()
         if dur is None:
             dmax = 0.0
             for n in self.geo.leg_order:
@@ -903,18 +932,21 @@ class Robot(object):
                 if m:
                     self.q_meas = dict(m)
                 self._sample_supply(dt)
+                self.script.tick(dt)
                 if self.state in ("RISING", "SITTING") + FOLDING:
                     self._step_transition(dt)
                 elif self.state == "STANDING":
                     self._step_standing(dt)
                 elif self.state == "CURLED":
                     self._curl_step(dt)
+                elif self.state == "SCRIPTED":
+                    self._write_limited(self.script.apply_joints(dict(self.q_cmd)), dt)
                 elif self.state in ("SLEEP",) + FOLDED and self.torque_on:
                     self.driver.write_joints(self.q_cmd)       # keep holding the folded pose
                 if self.state != "STANDING":
                     self.autotrim = None
                     self.show = None
-                    if self.state in ("SLEEP", "SITTING", "FAULT") + FOLDING + FOLDED:
+                    if self.state in ("SLEEP", "SITTING", "FAULT", "SCRIPTED") + FOLDING + FOLDED:
                         self.plant_off = {}; self.plant_rem = {}
                     if self.state != "WALKING":
                         self.trim_cur = dict((n, 0.0) for n in self.geo.leg_order)
@@ -923,7 +955,10 @@ class Robot(object):
                 if getattr(self, "rec", None) is not None:
                     self.rec.append(self._record_row(dt))
                     if len(self.rec) >= self.REC_MAX:
-                        self.cmd_record(False)
+                        if self.script.recording:
+                            self.script._save_recording(); self.script.rec_full = True
+                        else:
+                            self.cmd_record(False)
             except Exception as e:                             # driver or logic failure: stop safely
                 if self.state != "FAULT":
                     self.estop("controller error: %s" % e)
@@ -1288,11 +1323,13 @@ class Robot(object):
             x, y, z = feet[tap[1]]
             feet = dict(feet); feet[tap[1]] = (x, y, z + sh["amp"] * tap[2])
             stance = dict(stance); stance[tap[1]] = False
+        feet, stance = self.script.apply_feet(feet, stance)
         self._update_speed(dt, feet, stance)
         try:
             q = self._solve(feet, self.pose_show or self.pose)
             if sh and sh["leg"] > 0.0:
                 q[WAVE_LEG] = self._wave_joints(q[WAVE_LEG])
+            q = self.script.apply_joints(q)
             self.ik_hold_s = 0.0
             self.ik_message = None
             self.gait.limit = min(1.0, self.gait.limit + 0.4 * dt)
@@ -1312,7 +1349,14 @@ class Robot(object):
             self.driver.write_joints(self.q_cmd)
             return
         self.stance = stance
-        # joint speed limiter
+        self._write_limited(q, dt)
+        if self.sit_pending and not self.gait.moving and self.show is None and not self.script.layered:
+            self.sit_pending = False
+            self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "SITTING")
+            self._note("sitting down")
+
+    def _write_limited(self, q, dt):
+        """Send joint targets, none faster than the joint speed limit."""
         step = self.max_joint_step * dt
         clipped = False
         out = {}
@@ -1331,10 +1375,6 @@ class Robot(object):
             self.clip_ticks += 1
         self.q_cmd = out
         self.driver.write_joints(out)
-        if self.sit_pending and not self.gait.moving and self.show is None:
-            self.sit_pending = False
-            self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "SITTING")
-            self._note("sitting down")
 
     # ------------------------------------------------------------------ telemetry
     def info(self):
@@ -1400,7 +1440,7 @@ class Robot(object):
                     warns.append("battery low: about %d%%" % bat["pct"])
             walking = self.state == "STANDING" and self.gait.moving
             return {"t": round(self.t, 2), "state": "WALKING" if walking else self.state, "fault": self.fault,
-                    "torque": self.torque_on, "asleep": self.state == "CURLED" and not self.torque_on, "curl_loose": self.state == "CURLED" and self.curl_loose, "gait": self.gait.name, "speed_set": round(self.gait.speed, 2), "show": self.show["name"] if self.show else None, "tempo": round(self.tempo, 2),
+                    "torque": self.torque_on, "asleep": self.state == "CURLED" and not self.torque_on, "curl_loose": self.state == "CURLED" and self.curl_loose, "gait": self.gait.name, "speed_set": round(self.gait.speed, 2), "show": self.show["name"] if self.show else None, "tempo": round(self.tempo, 2), "script": self.script.status(),
                     "low_v": None if self.lowv is None else {"min_v": round(self.lowv, 1), "speed": self.lowv_speed},
                     "cmd": list(self.cmd), "watchdog_age": round(min(99.0, self.t - self.cmd_time), 2),
                     "phase": round(self.gait.phase, 3), "stride": [round(v, 1) for v in self.gait.stride],

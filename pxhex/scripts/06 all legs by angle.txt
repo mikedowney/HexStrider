@@ -1,0 +1,12 @@
+# Tries out a new pose for all six legs from sitting. ON THE STAND.
+# The robot holds the last position at the end. Press Sit or Stand to leave it.
+
+sit
+leg all femur -40 tibia 40 over 1.5
+leg all femur -60 tibia -20 over 1.5
+together
+  leg front coxa 0 femur -75 over 1
+  leg middle femur -30 over 1
+  leg back femur 0 tibia 20 over 1
+end
+say "highest femur current", max(ma(LF,femur), ma(LM,femur), ma(LB,femur), ma(RF,femur), ma(RM,femur), ma(RB,femur))

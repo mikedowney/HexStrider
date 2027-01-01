@@ -1,0 +1,13 @@
+# The Twist dance with a bigger swing. Change the numbers and run it again.
+
+set size = 12          # degrees each way
+set beat = 1.0         # beats per second
+set length = 8         # seconds
+
+stand
+record start "bigger_twist"
+during length
+  body yaw size * sin(360 * beat * t) * ramp(t, length)
+end
+level
+record stop

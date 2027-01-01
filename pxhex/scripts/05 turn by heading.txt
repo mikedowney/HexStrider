@@ -1,0 +1,16 @@
+# Uses the IMU: turns left until the heading has changed by 90 degrees.
+# On the stand the heading never changes, so it gives up after 10 seconds.
+
+set start = heading
+stand
+speed 1
+turn 0.5
+wait until anglediff(heading, start) > 90 max 10
+stop
+
+if timed_out
+  say "gave up at", heading
+else
+  say "turned", anglediff(heading, start), "degrees"
+end
+sit

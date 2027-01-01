@@ -27,6 +27,7 @@ from pxhex.robot import Robot, CommandError
 from pxhex.server import serve
 from pxhex.gamepad import Gamepad
 from pxhex.beep import Beeper
+from pxhex.script import ScriptStore
 
 def build_driver(args, cfg, geo):
     if args.hardware or args.simbus:
@@ -55,7 +56,7 @@ SUDOERS_SETUP = 'echo "$USER ALL=(root) NOPASSWD: /usr/sbin/shutdown" | sudo tee
 def graceful_sit(robot, timeout_s):
     """Sit the robot down before exiting so it does not collapse when torque is cut."""
     st = robot.snapshot()["state"]
-    if st not in ("STANDING", "WALKING", "RISING", "SITTING", "CURLING", "RAISING", "SKY", "SPREADING", "SERVICE"):
+    if st not in ("STANDING", "WALKING", "RISING", "SITTING", "CURLING", "RAISING", "SKY", "SPREADING", "SERVICE", "SCRIPTED"):
         return
     print("sitting the robot down first (Ctrl+C again to cut power to the legs immediately)...")
     try:
@@ -64,7 +65,7 @@ def graceful_sit(robot, timeout_s):
             st = robot.snapshot()["state"]
             if st in ("SLEEP", "CURLED", "FAULT"):
                 return
-            if st in ("STANDING", "WALKING", "RAISING", "SKY", "SPREADING", "SERVICE"):
+            if st in ("STANDING", "WALKING", "RAISING", "SKY", "SPREADING", "SERVICE", "SCRIPTED"):
                 try:
                     robot.command({"type": "sit"})
                 except Exception:
@@ -127,12 +128,18 @@ def main(argv=None):
         robot.imu = imu
     if (args.hardware or args.camera) and cfg.get("camera", {}).get("enabled", True):
         camera = Camera(cfg.get("camera", {}))
+    if imu is not None:
+        robot.script.hooks["imu"] = imu.command
+    if camera is not None:
+        robot.script.hooks["camera"] = camera.command
+    share = cfg.get("script", {}).get("shared_dir", "/mnt/HexapodShare/scripts")          # scripts that others drop on the network share
+    scripts = ScriptStore(shared=share or None)
     stop = threading.Event()
     hz = float(cfg.get("hardware", {}).get("control_hz", 50)) if (args.hardware or args.simbus) else 50.0
     loop = threading.Thread(target=robot.run_loop, args=(stop, hz), daemon=True)
     loop.start()
     try:
-        srv = serve(robot, host, port, pad, imu, camera)
+        srv = serve(robot, host, port, pad, imu, camera, scripts)
     except OSError as e:
         stop.set()
         if pad:
