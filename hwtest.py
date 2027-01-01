@@ -73,7 +73,7 @@ def cmd_status(args, drv, geo):
             report["servos"][i] = dict(r, leg=n, joint=j, ticks=pos, deg=round(drv.to_angle(pos) * 180 / math.pi, 2),
                                        current_ma=round(cur, 1), volts=v, temp=t)
     h = drv.health()
-    print("\nsupply %.1f V   servo current total %.2f A   hottest %s C" % (h.get("voltage_v", 0), h.get("current_a", 0), h.get("temp_max_c")))
+    print("\nsupply %.1f V   servo load sum %.0f %%   hottest %s C" % (h.get("voltage_v", 0), h.get("current_a", 0) / 0.0269, h.get("temp_max_c")))
     lat = drv.latency_ms
     print("USB latency timer: %s ms%s    low-latency flag set: %s" % (lat if lat is not None else "unknown",
           "  (16 = slow default; 1 is wanted)" if lat and lat > 2 else "", drv.low_latency))

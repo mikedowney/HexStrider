@@ -160,7 +160,7 @@
     "low_voltage_v": 6.5,
     "low_voltage_speed": 1.0,
     "voltage_warn_high_v": 12.8,
-    "current_warn_a": 8.0
+    "current_warn_a": 5.0
   },
   "rise": {
     "staged": true,
@@ -257,6 +257,13 @@
     "settle_s": 0.4,
     "min_load_ma": 150.0
   },
+  "power": {
+    "_comment": "Estimated current from the battery: idle + camera + gamepad + amps_per_load x the sum of the 18 servo loads (1.0 = one servo at full drive). Fitted to a bench supply at 12 V.",
+    "idle_a": 1.1,
+    "camera_a": 0.08,
+    "gamepad_a": 0.03,
+    "amps_per_load": 0.60
+  },
   "battery": {
     "_comment": "Charge estimate for the LiPo pack. Meaningless on a bench supply. A fresh 3S LiPo is about 12.6 V.",
     "enabled": true,
@@ -264,7 +271,7 @@
     "extra_load_a": 0.0,
     "cells": 3,
     "capacity_mah": 2200,
-    "internal_resistance_ohm": 0.06,
+    "internal_resistance_ohm": 0.12,
     "warn_percent": 20,
     "critical_percent": 10
   },

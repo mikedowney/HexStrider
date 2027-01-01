@@ -9,4 +9,4 @@ together
   leg middle femur -30 over 1
   leg back femur 0 tibia 20 over 1
 end
-say "highest femur current", max(ma(LF,femur), ma(LM,femur), ma(LB,femur), ma(RF,femur), ma(RM,femur), ma(RB,femur))
+say "highest femur load, %", max(load(LF,femur), load(LM,femur), load(LB,femur), load(RF,femur), load(RM,femur), load(RB,femur))

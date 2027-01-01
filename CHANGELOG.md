@@ -287,6 +287,15 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - Scripts tab: the line numbers stay in step with the text at the very end of a long script, and the scrollbars are dark.
 - The event log says when the IMU goes silent and when its data is back.
 
+## 0.7.3 - honest current and mAh
+
+- **What was wrong:** the XL430 reports a load in 0.1 % of full drive at address 126. The program took it for a current of 2.69 mA per step (that is the XM430). The servo current was shown about four times too high, and the Pi, the camera and the electronics of the servos were left out.
+- **Now:** the graph, the warning, the recordings (`amps`), the script word `amps` and the mAh counter use an estimate of the total current from the battery: 1.10 A idle + 0.08 A camera + 0.03 A Bluetooth pad + 0.60 A per servo-equivalent of full drive. The constants are fitted to readings of a bench supply and can be changed in `config.json` under `power`.
+- **mAh counter** counts the always-on part too, and shows the split when you hold the mouse over it. Reset writes the old count to the log. A count from before 0.7.3 is dropped.
+- **Legs tab** shows the load of each servo in %. New script word `load(RF, femur)`, in %. `ma(...)` still works and keeps the old scale (26.9 = 1 %).
+- Checked on the robot (2027-01-01) against the display of a bench supply at 12.2 V, walking on the stand for 10 s: 2.79 A on the supply, 2.82 A from the model. Walking on the floor has not been compared yet.
+- The current warning is now at 5 A total. Balancing, stand detection and blocked-leg protection are unchanged.
+
 ## Hardware, January 2027 - printed shell
 
 - **Shell**: a one-piece spider shell that clips on the top deck, as STL and 3MF, with print and fitting notes, in `hardware/`. Printed and fitted on the robot: 77 g.

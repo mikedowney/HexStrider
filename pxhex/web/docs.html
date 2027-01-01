@@ -294,15 +294,29 @@ svg text{font-family:system-ui,sans-serif}
 <li><b>Resolution:</b> 4096 ticks per revolution (0.088&deg;). Joint angle zero is the servo centre, 2048 ticks. <span class="m">ticks = 2048 + angle &middot; 4096 / 2&pi;</span>.</li>
 <li><b>Direction:</b> the femur and tibia servos run with the Drive Mode reverse bit set (as left by the old Interbotix configuration), so that a positive angle tilts the segment down. The coxa servos are not reversed. The driver does not change this; at start-up it verifies that every servo's model, operating mode, Drive Mode and Homing Offset (must be 0) match what the angle conversion assumes, and refuses to start otherwise.</li>
 <li><b>Velocity limit register:</b> 200, about 275 degrees per second; software additionally limits commanded speed to 250 deg/s on hardware.</li>
-<li><b>Current readings</b> are in units of 2.69 mA. They are used for the Legs-table display, the supply graph, the battery estimate and the femur-current balancing.</li>
+<li><b>Load, not current.</b> The XL430 cannot measure current. At address 126 it reports <b>Present Load</b>, in 0.1&nbsp;% of full drive, estimated inside the servo. The Legs table shows it in %. Until 0.7.2 this program took the number for a current of 2.69 mA per step, which is how the XM430 works. The balancing, the detection of the stand and the recordings still use that old scale inside: <b>26.9 "mA" = 1&nbsp;% load</b>. They only compare values, so they work as before. Read every servo "mA" on this page in that way.</li>
+<li><b>Current from the battery</b> is estimated from the loads, see <a href="#power-model">below</a>.</li>
 </ul>
+
+<h4 id="power-model">Estimated current and mAh</h4>
+<div class="eq">total current = idle_a + camera_a (camera on) + gamepad_a (Bluetooth pad connected) + amps_per_load &middot; &Sigma; |load|</div>
+<p>The sum runs over the 18 servos, with 1.0 for one servo at full drive. The constants are in the <code>power</code> section of <code>config.json</code>. They come from a bench supply at about 12 V:</p>
+<table>
+<tr><th>Situation</th><th class="n">Measured</th><th class="n">Model</th></tr>
+<tr><td>Torque off, camera on</td><td class="n">1.18 A</td><td class="n">1.18 A</td></tr>
+<tr><td>Torque off, camera off</td><td class="n">1.10 A</td><td class="n">1.10 A</td></tr>
+<tr><td>Bluetooth pad connected</td><td class="n">+0.03 A</td><td class="n">+0.03 A</td></tr>
+<tr><td>Service pose, camera on</td><td class="n">1.43 A</td><td class="n">1.43 A</td></tr>
+<tr><td>Walking on the stand, camera on, average of 10 s</td><td class="n">2.79 A</td><td class="n">2.82 A</td></tr>
+</table>
+<p>The idle part is large because it includes the electronics of the 18 servos, which draw current even with the torque off. The model follows each tick, so its peaks are higher than those of a supply's display (3.3 A against 3.2 A), and its dips are lower. Expect about &plusmn;10&nbsp;% while moving. Walking on the floor, where the legs carry the weight, has not been compared yet. The mAh counter adds this up while the program runs. Hold the mouse over it to see the always-on part and the servo part. <b>To check it:</b> press <b>reset</b> with a full battery, use the robot, charge the battery again and compare the mAh that the charger put back with the counter.</p>
 
 <h3 id="compute">2.5 Computer, bus and power</h3>
 <table>
 <tr><th>Item</th><th>Detail</th></tr>
 <tr><td>Computer</td><td>Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie, kernel 6.18), Python 3.13. Until 2026-12-29 it ran Ubuntu 20.04, which cannot use the Pi Camera Module 3. Web page on port 8080.</td></tr>
 <tr><td>Servo bus adapter</td><td>ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014). The rule in <code>deploy/99-hexstrider.rules</code> makes it <code>/dev/ttyDXL</code> (a link to <code>ttyUSB0</code>). The FTDI latency timer must be 1 ms; the page warns if it is not.</td></tr>
-<tr><td>Servo power</td><td>3-cell LiPo, 2200 mAh (config). A fresh pack is 12.6 V; warnings at 10.0 V low and 12.8 V high, 8 A current. The charge estimate in the graph header assumes this pack.</td></tr>
+<tr><td>Servo power</td><td>3-cell LiPo, 2200 mAh (config). A fresh pack is 12.6 V; warnings at 10.0 V low and 12.8 V high, 5 A estimated total current. The charge estimate in the graph header assumes this pack.</td></tr>
 <tr><td>Pi power</td><td>A 5 V, 3 A converter on the same battery, wired to the Pi's 5 V header pins. Pins, checks and the camera and IMU wiring are in <a href="#wiring">section 2.6</a>.</td></tr>
 <tr><td>Gamepad</td><td>PS4 controller ("Wireless Controller", 054c:09cc) paired and trusted over the Pi's Bluetooth; read from <code>/dev/input/js0</code>.</td></tr>
 <tr><td>Network</td><td>Wi-Fi (wlan0) and Ethernet. The web UI has <b>no password</b>: keep the robot on a trusted network.</td></tr>
@@ -700,7 +714,7 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <tr><td>Hardware Error Status</td><td>70</td><td>read every cycle</td></tr>
 <tr><td>Profile Acceleration / Velocity</td><td>108 / 112</td><td>0 (pxhex plans motion itself)</td></tr>
 <tr><td>Goal Position</td><td>116</td><td>sync write of 18 goals</td></tr>
-<tr><td>Present Current ... Temperature</td><td>126 - 146</td><td>sync read each tick (current 2.69 mA/unit)</td></tr>
+<tr><td>Present Load ... Temperature</td><td>126 - 146</td><td>sync read each tick (the first value is Present Load on the XL430, 0.1&nbsp;% per step)</td></tr>
 </table>
 
 <!-- ======================================================== 11 -->
@@ -813,11 +827,11 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <p><code>over</code> is the time for the move, with a soft start and end; without it 0.5 s. A move that is too fast for the joints takes longer. <b>Legs:</b> LF LM LB RF RM RB, all, left, right, front, middle, back, tripod1 (LF RM LB), tripod2 (RF LM RB), several with commas, or a number 1 to 6 once around the robot (LF LM LB RB RM RF).</p>
 <h3>Values, sensors and blocks</h3>
 <p>Every number can be a formula: <code>+ - * / % **</code>, brackets, <code>&lt; &lt;= &gt; &gt;= == !=</code>, <code>and or not</code>, and sin cos tan asin acos atan2 (in degrees), sqrt abs min max round floor clamp(v, low, high) random(a, b) smooth(0..1) anglediff(a, b) ramp(t, length, edge). <code>set size = 12</code> makes a name for a value.</p>
-<p><b>Sensors:</b> volts, amps, battery (%), temperature (hottest servo), heading (+ = turned left, -180 to 180), tilt_roll, tilt_pitch, speed_now (mm/s), height_now, standing, walking, on_stand, on_floor, time (since the start), and per joint angle(RF, femur), target(RF, femur), ma(RF, femur), temp(RF, femur).</p>
+<p><b>Sensors:</b> volts, amps, battery (%), temperature (hottest servo), heading (+ = turned left, -180 to 180), tilt_roll, tilt_pitch, speed_now (mm/s), height_now, standing, walking, on_stand, on_floor, time (since the start), and per joint angle(RF, femur), target(RF, femur), load(RF, femur) in % of full drive, temp(RF, femur). amps is the estimated current from the battery. ma(RF, femur) is the load in the old scale (26.9 per %).</p>
 <table>
 <tr><th>Block (closed with <code>end</code>)</th><th>What it does</th></tr>
 <tr><td><code>repeat 3</code>, <code>repeat 6 as i</code>, <code>repeat forever</code>, <code>while volts &gt; 11</code></td><td>Loops. i counts from 1. <code>break</code> leaves the loop.</td></tr>
-<tr><td><code>if amps &gt; 5</code> ... <code>else if</code> ... <code>else</code></td><td>Choices.</td></tr>
+<tr><td><code>if amps &gt; 3</code> ... <code>else if</code> ... <code>else</code></td><td>Choices.</td></tr>
 <tr><td><code>together</code></td><td>The moves inside start at the same moment; the block ends with the longest.</td></tr>
 <tr><td><code>during 8</code></td><td>Runs its lines 50 times a second for 8 seconds, with <code>t</code> = seconds since the block began. Moves are set at once. This is how the built-in dances work.</td></tr>
 <tr><td><code>define hop n high</code>, then <code>do hop 3, 40</code></td><td>Your own command with values.</td></tr>
@@ -887,7 +901,8 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>autotrim</td><td><code>gain_mm_s_per_ma</code> 0.005, <code>max_rate_mm_s</code> 1.5, <code>converge_spread</code> 0.08, <code>converge_hold_s</code> 2, <code>balance_timeout_s</code> 60, <code>stand_timeout_s</code> 20, <code>abort_ma</code> 1600, <code>max_trim_mm</code> 12</td></tr>
 <tr><td>safety</td><td><code>watchdog_s</code> 0.5, <code>max_joint_speed_dps</code> 300 (250 on hardware), <code>rise_speed_dps</code>, <code>rise_min_s</code> (plain-rise fallback), <code>ik_hold_fault_s</code> 1.0, <code>low_voltage_v</code> 6.5, <code>low_voltage_speed</code> 1.0, voltage and current warnings</td></tr>
 <tr><td>hardware</td><td><code>port</code> /dev/ttyDXL, <code>baud</code> 1000000, <code>expected_model</code> 1060, profile velocity/acceleration 0, <code>max_missed_cycles</code> 5, <code>verify_servo_config</code>, <code>zero_ticks</code> 2048, <code>max_enable_jump_deg</code> 3, <code>max_joint_speed_dps</code> 250, <code>control_hz</code> 50</td></tr>
-<tr><td>battery</td><td><code>enabled</code>, <code>persist</code>, <code>cells</code> 3, <code>capacity_mah</code> 2200, <code>internal_resistance_ohm</code> 0.06, <code>extra_load_a</code>, warn/critical percent 20/10</td></tr>
+<tr><td>power</td><td><code>idle_a</code> 1.10, <code>camera_a</code> 0.08, <code>gamepad_a</code> 0.03, <code>amps_per_load</code> 0.60: the estimated current from the battery</td></tr>
+<tr><td>battery</td><td><code>enabled</code>, <code>persist</code>, <code>cells</code> 3, <code>capacity_mah</code> 2200, <code>internal_resistance_ohm</code> 0.12, <code>extra_load_a</code>, warn/critical percent 20/10</td></tr>
 <tr><td>gamepad</td><td><code>enabled</code>, <code>device</code> auto, <code>deadzone</code> 0.12, <code>rate_hz</code> 30, <code>retry_s</code>, <code>map_file</code></td></tr>
 <tr><td>server, beep, sim</td><td>host/port; beep device and volume; simulator servo lag and supply model</td></tr>
 </table>
@@ -979,6 +994,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>0.7.0</td><td><b>Scripts</b> tab: a small language for testing moves without installing a new version.</td></tr>
 <tr><td>0.7.1</td><td>A script no longer stops when a recording is running already.</td></tr>
 <tr><td>0.7.2</td><td>Line numbers in the script editor fixed; the log says when the IMU goes silent or comes back.</td></tr>
+<tr><td>0.7.3</td><td>Current and mAh are now estimated for the whole robot, fitted to a bench supply. Before, the servo load was shown as if it were a current, about four times too high, and the Pi and the servo electronics were missing. The Legs table shows load in %.</td></tr>
 <tr><td>Hardware, January 2027</td><td>Printed spider shell added to the <code>hardware</code> folder. New pictures of the whole robot, and exploded views that name every part and screw. The servo name is now written in full: XL430-W250-T. The program is unchanged.</td></tr>
 </table>
 <p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>

@@ -1,6 +1,6 @@
 import json, threading, time, unittest, urllib.request
 from common import CFG
-from pxhex.battery import BatteryEstimator, soc_from_cell_voltage, CURVE
+from pxhex.battery import PowerModel, BatteryEstimator, soc_from_cell_voltage, CURVE
 from pxhex.kinematics import Geometry
 from pxhex.drivers import SimDriver
 from pxhex.robot import Robot
@@ -85,6 +85,20 @@ class Gate(unittest.TestCase):
         r.command({"type": "stand"}); run(r, 12); self.assertEqual(r.state, "STANDING")
 
 class Counter(unittest.TestCase):
+    def test_power_model_matches_the_bench_supply(self):
+        m = PowerModel(CFG["power"])
+        for shown, cam, pad, amps, tol in ((0.0, True, False, 1.18, 0.01), (0.0, False, False, 1.10, 0.01), (0.0, True, True, 1.21, 0.01), (1.1, True, False, 1.43, 0.05), (7.3, True, False, 2.79, 0.05)):
+            base, servo = m.split(shown, cam, pad); self.assertAlmostEqual(base + servo, amps, delta=tol)
+        self.assertEqual(m.split(None)[1], 0.0)
+
+    def test_idle_current_is_counted_and_old_counts_are_dropped(self):
+        r = Robot(CFG, SimDriver(Geometry(CFG), 0.08)); r.camera_on = lambda: True; r.start()
+        for _ in range(500): r.step(0.02)                                                       # 10 s with the torque off
+        s = r.snapshot(); self.assertAlmostEqual(s["supply_a"], 1.18, places=2); self.assertEqual(s["servo_a"], 0.0)
+        self.assertAlmostEqual(r.battery.mah_used, 1.18 * 10 / 3.6, delta=0.1); self.assertEqual(r.battery.mah_servo, 0.0)
+        b = BatteryEstimator({}); b.load({"mah_used": 1287.0}); self.assertEqual(b.mah_used, 0.0)
+        b.load({"mah_used": 500.0, "mah_servo": 200.0, "run_s": 60.0}); self.assertEqual((b.mah_used, b.mah_servo), (500.0, 200.0)); self.assertIn("300 mAh always-on", b.summary())
+
     def test_reset_persist_and_extra_load(self):
         import os, tempfile
         path = os.path.join(tempfile.mkdtemp(), "sub", "battery.json")
@@ -209,7 +223,7 @@ class StagedRiseTest(unittest.TestCase):
             seen.add("settle" if r.settle is not None else "balance"); r.step(0.02); n += 1
         self.assertEqual(seen, set(["settle", "balance"]))
         self.assertTrue(r.snapshot()["settling"] is False)
-        self.assertTrue(any("ready to walk: femur currents" in str(x) for x in r.notes))
+        self.assertTrue(any("ready to walk: femur loads" in str(x) for x in r.notes))
         self.assertNotIn("out of family", " | ".join(str(x) for x in r.notes))
 
 

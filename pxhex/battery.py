@@ -1,13 +1,37 @@
-"""Battery charge estimate for a LiPo pack, from the supply voltage and the servo current the servos report.
+"""Supply current model and battery charge estimate for a LiPo pack.
 
-How it works (and how far to trust it):
-  * The servos report the voltage at their own connector. Under load the pack sags (V = V_rest - I * R_internal), so the
-    current is used to add the sag back and get the voltage the pack would have at rest.
-  * That is smoothed (slowly while the robot is drawing current, quickly when it is idle) and looked up in a typical
-    LiPo resting-voltage curve, per cell.
-  * It also counts the mAh the SERVOS have drawn since the controller started. The Pi's own draw is not included.
-Expect roughly +-10-15 percent. It is meaningless on a bench power supply (the "pack" would never run down).
+The XL430 servos cannot measure current. At address 126 they report a LOAD, in 0.1 % of full drive. PowerModel turns the
+sum of those loads into an estimate of the current the whole robot takes from the battery:
+
+    total = idle + camera + gamepad + amps_per_load * (sum of the 18 loads, 1.0 = one servo at full drive)
+
+The constants were fitted to readings of a bench supply at about 12 V (2027-01-01): 1.18 A with the torque off and the camera
+on, 1.10 A with the camera off, +0.03 A with the Bluetooth pad, 1.43 A in the service pose, 2.8 A on average while walking (2.3 to 3.2 A).
+Expect roughly +-10 percent while moving, better at rest.
+
+The charge estimate:
+  * Under load the pack sags (V = V_rest - I * R), so the current is used to add the sag back. The result is smoothed (slowly
+    while moving, quickly at rest) and looked up in a typical LiPo resting-voltage curve, per cell.
+  * It also counts the mAh taken from the battery while this program runs, split into the always-on part and the servo part.
+It is meaningless on a bench power supply (the "pack" would never run down).
 """
+
+LEGACY_A_PER_LOAD = 2.69          # drivers report "current_a" = sum of loads * 2.69 (the XM430 scale); kept as an internal unit
+
+
+class PowerModel(object):
+    def __init__(self, cfg=None):
+        c = dict(cfg or {})
+        self.idle_a = float(c.get("idle_a", 1.10))                # Pi, IMU, converter losses and the electronics of the 18 servos
+        self.camera_a = float(c.get("camera_a", 0.08))
+        self.gamepad_a = float(c.get("gamepad_a", 0.03))
+        self.amps_per_load = float(c.get("amps_per_load", 0.60))  # per servo-equivalent of full drive
+
+    def split(self, driver_amps, camera=False, gamepad=False):
+        """(always-on amps, servo amps) from the driver's legacy figure."""
+        a = float(driver_amps) if isinstance(driver_amps, (int, float)) else 0.0
+        return (self.idle_a + (self.camera_a if camera else 0.0) + (self.gamepad_a if gamepad else 0.0),
+                max(0.0, a) / LEGACY_A_PER_LOAD * self.amps_per_load)
 
 # typical resting voltage per cell -> state of charge (percent), 4.20 V = full
 CURVE = [(3.27, 0), (3.61, 5), (3.69, 10), (3.71, 15), (3.73, 20), (3.75, 25), (3.77, 30), (3.79, 35), (3.80, 40),
@@ -38,10 +62,13 @@ class BatteryEstimator(object):
         self.extra_a = float(c.get("extra_load_a", 0.0))               # other things on the same battery (the Pi, via its converter), counted in mAh
         self.v_rest = None            # smoothed estimate of the resting pack voltage
         self.mah_used = 0.0
+        self.mah_servo = 0.0          # the part of mah_used that moved and held the legs
+        self.run_s = 0.0              # time counted since the last reset
         self.seconds = 0.0
 
-    def update(self, dt, volts, amps):
-        """Call every control tick with the latest supply voltage (V) and total servo current (A); either may be None."""
+    def update(self, dt, volts, amps, servo_a=None):
+        """Call every control tick with the supply voltage (V) and the total current (A); either may be None.
+        servo_a: the part of it that the servos take for moving and holding (decides whether this is a quiet moment)."""
         if not self.enabled or not isinstance(volts, (int, float)) or volts < 3.0:
             return
         amps = float(amps) if isinstance(amps, (int, float)) else 0.0
@@ -50,24 +77,30 @@ class BatteryEstimator(object):
         if self.v_rest is None:
             self.v_rest = rest
         else:
-            tau = 4.0 if amps < 0.4 else 25.0                       # trust a quiet reading sooner than a loaded one
+            tau = 4.0 if (amps < 0.4 if servo_a is None else servo_a < 0.12) else 25.0                       # trust a quiet reading sooner than a loaded one
             a = min(1.0, dt / tau)
             self.v_rest += (rest - self.v_rest) * a
         self.mah_used += (amps + self.extra_a) * dt / 3.6
+        self.mah_servo += (servo_a or 0.0) * dt / 3.6
+        self.run_s += dt
         self.seconds += dt
 
     def reset(self):
         """A fresh battery: start counting consumed mAh from zero."""
-        self.mah_used = 0.0
+        self.mah_used = self.mah_servo = self.run_s = 0.0
+
+    def summary(self):
+        return "%d mAh counted in %d min: %d mAh always-on, %d mAh servos" % (
+            round(self.mah_used), round(self.run_s / 60.0), round(self.mah_used - self.mah_servo), round(self.mah_servo))
 
     def dump(self):
-        return {"mah_used": round(self.mah_used, 2)}
+        return {"mah_used": round(self.mah_used, 2), "mah_servo": round(self.mah_servo, 2), "run_s": round(self.run_s, 1)}
 
     def load(self, d):
         try:
-            v = float(d.get("mah_used", 0.0))
-            if 0.0 <= v < 1e6:
-                self.mah_used = v
+            v, m, t = (float(d.get(k, 0.0)) for k in ("mah_used", "mah_servo", "run_s"))
+            if 0.0 <= v < 1e6 and "mah_servo" in d:          # a file without it is from before 0.7.3: that count was wrong
+                self.mah_used, self.mah_servo, self.run_s = v, max(0.0, min(v, m)), max(0.0, t)
         except (AttributeError, TypeError, ValueError):
             pass
 
@@ -77,6 +110,6 @@ class BatteryEstimator(object):
         cell = self.v_rest / self.cells
         pct = soc_from_cell_voltage(cell)
         return {"pct": int(round(pct)), "cell_v": round(cell, 2), "rest_v": round(self.v_rest, 2),
-                "mah_used": int(round(self.mah_used)), "capacity_mah": int(self.capacity_mah), "cells": self.cells,
+                "mah_used": int(round(self.mah_used)), "mah_servo": int(round(self.mah_servo)), "run_min": int(round(self.run_s / 60.0)), "capacity_mah": int(self.capacity_mah), "cells": self.cells,
                 "consumed_pct": int(round(min(999.0, 100.0 * self.mah_used / self.capacity_mah))),
                 "warming_up": bool(self.seconds < 5.0)}

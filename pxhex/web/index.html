@@ -289,7 +289,7 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
       <div class="card" id="viewwrap"><canvas id="view"></canvas><div id="hint">drag to rotate &middot; wheel to zoom</div></div>
     </div></div>
     <div class="card" id="graphwrap">
-      <div id="ghead"><span>Supply &amp; servo current, last <b id="gspan">3 min</b></span><span class="v">&#9632; voltage <b id="gv">--</b></span><span class="a">&#9632; servo current <b id="ga">--</b></span><span id="gbat">battery <b>--</b></span><span id="gmah">consumed <b>--</b></span><button class="lb" id="grec" title="Record a walk: commanded vs measured joints, saved as walk_record.csv in the results share">record</button><button class="lb" id="gmahreset" title="Press when you put in a fresh, fully charged battery">reset</button></div>
+      <div id="ghead"><span>Supply, last <b id="gspan">3 min</b></span><span class="v">&#9632; voltage <b id="gv">--</b></span><span class="a">&#9632; total current (est.) <b id="ga">--</b></span><span id="gbat">battery <b>--</b></span><span id="gmah">consumed <b>--</b></span><button class="lb" id="grec" title="Record a walk: commanded vs measured joints, saved as walk_record.csv in the results share">record</button><button class="lb" id="gmahreset" title="Press when you put in a fresh, fully charged battery">reset</button></div>
       <div id="gwrap"><canvas id="graph"></canvas></div>
     </div>
   </div>
@@ -429,7 +429,7 @@ function pushSample(){
   const last=hist.length?hist[hist.length-1][0]:-1e9;
   if(st.t<last-1){ hist=[]; }                       // robot restarted: start a new trace
   else if(st.t-last<0.2) return;
-  hist.push([st.t,d.voltage_v,d.current_a||0]);
+  hist.push([st.t,d.voltage_v,st.supply_a||0]);
   const cut=st.t-900; while(hist.length&&hist[0][0]<cut) hist.shift();
 }
 function drawGraph(){
@@ -439,7 +439,7 @@ function drawGraph(){
   const t1=st.t, t0=t1-GWIN, sup=info.supply||{};
   const pts=hist.filter(x=>x[0]>=t0-1);
   let vmin=8, vmax=13; pts.forEach(p=>{vmin=Math.min(vmin,Math.floor(p[1]-0.4)); vmax=Math.max(vmax,Math.ceil(p[1]+0.2));});
-  let amax=5; pts.forEach(p=>{amax=Math.max(amax,p[2]);}); amax=Math.ceil(amax*1.1/5)*5;
+  let amax=4; pts.forEach(p=>{amax=Math.max(amax,p[2]);}); amax=Math.ceil(amax*1.1/5)*5;
   const nt=vmax-vmin;                                   // one gridline per volt; the current scale shares the same lines
   const X=t=>padL+(t-t0)/GWIN*w, YV=v=>padT+(1-(v-vmin)/(vmax-vmin))*h, YA=a=>padT+(1-a/amax)*h;
   c.font=(10*dpr)+"px system-ui,sans-serif"; c.lineWidth=1*dpr;
@@ -461,13 +461,13 @@ function drawGraph(){
 function graphHead(){
   const d=st.driver||{}, b=st.battery;
   $("gv").textContent=d.voltage_v!==undefined?d.voltage_v.toFixed(1)+" V":"n/a";
-  $("ga").textContent=d.current_a!==undefined?d.current_a.toFixed(1)+" A":"n/a";
+  $("ga").textContent=st.supply_a!==undefined?st.supply_a.toFixed(1)+" A":"n/a";
   const el=$("gbat"), m=$("gmah"), rb=$("gmahreset");
   if(!info.supply||!info.supply.battery||!b){ el.innerHTML="battery <b>"+((info.supply&&info.supply.battery)?"--":"off")+"</b>"; m.innerHTML="consumed <b>--</b>"; rb.style.display="none"; return; }
   rb.style.display="";
   const col=b.pct<=10?"var(--bad)":b.pct<=20?"var(--warn)":"var(--text)";
   el.innerHTML="battery from voltage <b style='color:"+col+"'>~"+b.pct+"%</b>"+(b.warming_up?" (settling)":"");
-  m.innerHTML="consumed <b>"+b.mah_used+" mAh</b> of "+b.capacity_mah+" ("+b.consumed_pct+"%)";
+  m.innerHTML="consumed <b>"+b.mah_used+" mAh</b> of "+b.capacity_mah+" ("+b.consumed_pct+"%)"; m.title="Estimated, in "+b.run_min+" min of running: "+(b.mah_used-b.mah_servo)+" mAh always-on (Pi, camera, servo electronics) and "+b.mah_servo+" mAh for moving and holding the legs.";
 }
 $("grec").onclick=()=>post({type:"record",on:!(st&&st.recording)});
 $("gmahreset").onclick=()=>{ if(confirm("Reset the consumed-mAh counter to zero?\n\nDo this when you fit a fresh, fully charged battery.")) post({type:"battery_reset"}); };
@@ -496,7 +496,7 @@ const LEGVIEWS=[
   ["position","degrees",(l,i)=>null],                                   // the original angle + bar
   ["position error","degrees, commanded minus measured",(l,i)=>l.err[i].toFixed(1)],
   ["goal (servo)","degrees, the servo's own trajectory target",(l,i)=>sv(l,"goal_deg",i,1)],
-  ["current","mA, per servo",(l,i)=>sv(l,"cur_ma",i,0)],
+  ["load","% of full drive, per servo",(l,i)=>{ const v=l.servo&&l.servo.cur_ma&&l.servo.cur_ma[i]; return v==null?"-":(v/26.9).toFixed(1); }],
   ["temperature","deg C",(l,i)=>sv(l,"temp_c",i,0)],
   ["voltage","V at the servo",(l,i)=>sv(l,"volt_v",i,1)],
   ["velocity","deg/s",(l,i)=>sv(l,"vel_dps",i,0)],
@@ -966,7 +966,7 @@ function ui(){
     ["driver",info.driver],["torque",st.torque?"on":"off"],
     ["supply",(d.voltage_v!==undefined?d.voltage_v.toFixed(1)+" V (low "+d.voltage_min_v.toFixed(1)+")":"n/a")+(d.simulated_supply?" simulated":"")],
     ["battery",(st.battery?("~"+st.battery.pct+"% ("+st.battery.cell_v.toFixed(2)+" V/cell at rest, "+st.battery.mah_used+" of "+st.battery.capacity_mah+" mAh used)"):"n/a")],
-    ["servo current",(d.current_a!==undefined?d.current_a.toFixed(2)+" A (peak "+d.current_peak_a.toFixed(1)+")":"n/a")],
+    ["total current",(st.supply_a!==undefined?"about "+st.supply_a.toFixed(2)+" A (servos "+st.servo_a.toFixed(2)+", peak "+st.supply_peak_a.toFixed(1)+")":"n/a")],
     ["servo bus",(d.bus_cycle_ms!==undefined?d.bus_cycle_ms+" ms/cycle (max "+d.bus_cycle_max_ms+"), timeouts "+d.bus_timeouts+", crc errors "+d.bus_crc_errors+(d.usb_latency_ms!==undefined?", USB latency "+d.usb_latency_ms+" ms":""):"n/a")],
     ["hottest servo",(d.temp_max_c!==undefined?d.temp_max_c.toFixed(0)+" \u00b0C":"n/a")],["gait",st.gait+" @ phase "+st.phase.toFixed(2)],
     ["stride",st.stride[0].toFixed(0)+", "+st.stride[1].toFixed(0)+" mm, turn "+st.yaw_stride_deg+"\u00b0"],

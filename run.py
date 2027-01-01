@@ -139,6 +139,10 @@ def main(argv=None):
     loop = threading.Thread(target=robot.run_loop, args=(stop, hz), daemon=True)
     loop.start()
     try:
+        if camera is not None:
+            robot.camera_on = lambda: camera.proc is not None
+        if pad is not None:
+            robot.gamepad_on = lambda: pad.fd is not None
         srv = serve(robot, host, port, pad, imu, camera, scripts)
     except OSError as e:
         stop.set()

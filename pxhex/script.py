@@ -34,7 +34,7 @@ BODY = {"x": (-40.0, 40.0), "y": (-40.0, 40.0), "height": None, "roll": (-15.0, 
 FOOT = {"x": (-60.0, 60.0), "y": (-60.0, 60.0), "z": (-20.0, 80.0)}
 SENSORS = ("volts", "amps", "battery", "temperature", "heading", "tilt_roll", "tilt_pitch", "speed_now", "height_now", "standing", "walking", "on_stand",
            "on_floor", "time", "timed_out")
-JOINT_SENSORS = ("angle", "target", "ma", "temp")
+JOINT_SENSORS = ("angle", "target", "load", "ma", "temp")
 DANCES = ("dance", "twist", "hula", "tap")
 FOLD_CMDS = ("curl", "sky", "service")
 CAMERA_SWITCH = {"on": True, "off": False, "true": True, "false": False}
@@ -657,7 +657,7 @@ class ScriptRunner(object):
             lag, lw = max((abs(a - b), "%s %s" % (n.replace("_", " "), JOINTS[j])) for n in r.geo.leg_order for j, (a, b) in enumerate(zip(r.q_cmd[n], r.q_meas[n])))
             self._over = self._over + dt if ma > r.at_abort_ma else 0.0
             self._lag = self._lag + dt if lag > math.radians(30.0) else 0.0
-            if self._over > 0.3: raise ScriptError("%s draws %d mA: is it blocked?" % (who, ma))
+            if self._over > 0.3: raise ScriptError("%s pushes with %d%% load: is it blocked?" % (who, round(ma / 26.9)))
             if self._lag > 0.4: raise ScriptError("%s is %d degrees behind: is it blocked?" % (lw, math.degrees(lag)))
         else: self._over = self._lag = 0.0
 
@@ -744,7 +744,7 @@ class ScriptRunner(object):
         r = self.r
         if n == "time": return self.time
         if n in ("volts", "amps", "temperature"):
-            v = r.driver.health().get({"volts": "voltage_v", "amps": "current_a", "temperature": "temp_max_c"}[n])
+            v = r.supply_a if n == "amps" else r.driver.health().get({"volts": "voltage_v", "temperature": "temp_max_c"}[n])
             if not isinstance(v, (int, float)): raise ScriptError("no reading for %s" % n)
             return float(v)
         if n == "battery":
@@ -767,9 +767,9 @@ class ScriptRunner(object):
         r = self.r
         if what == "angle": return math.degrees(r.q_meas[leg][j])
         if what == "target": return math.degrees(r.q_cmd[leg][j])
-        v = (r.driver.servo_data().get(leg, {}).get("cur_ma" if what == "ma" else "temp_c") or [None] * 3)[j]
+        v = (r.driver.servo_data().get(leg, {}).get("cur_ma" if what in ("ma", "load") else "temp_c") or [None] * 3)[j]
         if v is None: raise ScriptError("no reading for %s" % what)
-        return float(v)
+        return float(v) / 26.9 if what == "load" else float(v)          # load in % of full drive; ma: the old scale (26.9 per %)
 
     def add_log(self, text):
         self.log_n += 1

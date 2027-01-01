@@ -21,7 +21,7 @@ import threading
 import time
 
 from .kinematics import Geometry, BodyPose, IKError
-from .battery import BatteryEstimator
+from .battery import PowerModel, BatteryEstimator
 from .gait import GaitEngine, GAITS
 from .script import ScriptRunner
 
@@ -160,6 +160,10 @@ class Robot(object):
         self.shutdown_cb = None                    # set by run.py: starts "sit, torque off, exit, power off"
         self.rec_t0 = 0.0
         self.record_path = os.path.join(os.path.expanduser("~/.pxhex"), "walk_record.csv")
+        self.power = PowerModel(cfg.get("power"))
+        self.camera_on = self.gamepad_on = lambda: False      # run.py sets these: both add to the supply current
+        self.supply_a = self.servo_a = 0.0                    # estimated current from the battery, and the servos' part of it
+        self.supply_peak_a = 0.0
         self.battery_path = None       # run.py sets this so the consumed-mAh count survives a restart
         self._bat_saved = 0.0
         self.require_arm = False       # real robot: motion stays locked until the person presses YES in the web page
@@ -321,7 +325,7 @@ class Robot(object):
             raise CommandError("unknown command %r" % (kind,))
 
     def reset_battery(self):
-        self.battery.reset(); self.save_battery(); self.lowv = None; self._note("battery counter reset (fresh battery)")
+        done = self.battery.summary(); self.battery.reset(); self.save_battery(); self.lowv = None; self._note("battery counter reset. Before: " + done)
         return "battery counter reset"
 
     REC_MAX = 9000                                             # 3 minutes at 50 Hz
@@ -364,7 +368,7 @@ class Robot(object):
         row = [round(self.t - self.rec_t0, 3), round(dt * 1000.0, 1), self.state, round(self.t - self.cmd_time, 2),
                round(self.cmd[0], 2), round(self.cmd[1], 2), round(self.cmd[2], 2),
                round(g.stride[0], 1), round(g.stride[1], 1), round(math.degrees(g.yaw), 1), round(g.phase, 3), round(g.lift_scale, 2),
-               round(self.clip_recent, 2), h.get("voltage_v"), h.get("current_a")]
+               round(self.clip_recent, 2), h.get("voltage_v"), round(self.supply_a, 2)]
         sv = self.driver.servo_data() if hasattr(self.driver, "servo_data") else {}
         for n in self.geo.leg_order:
             c = self.q_cmd[n]; m = self.q_meas.get(n) if self.q_meas else None
@@ -781,7 +785,7 @@ class Robot(object):
         cur = self._femur_ma()
         sh["over"] = sh["over"] + dt if cur and max(abs(v) for v in cur.values()) > self.at_abort_ma else 0.0
         if sh["over"] > 0.3 and not sh["stop"]:
-            sh["stop"] = True; self._note("%s stopped: a femur drew more than %d mA" % (sh["name"], self.at_abort_ma))
+            sh["stop"] = True; self._note("%s stopped: a femur was over %d%% load" % (sh["name"], round(self.at_abort_ma / 26.9)))
         def go(key, up, secs):
             sh[key] = max(0.0, min(1.0, sh[key] + (dt if up else -dt) / secs))
         if sh["name"] in DANCES:
@@ -987,7 +991,9 @@ class Robot(object):
     def _sample_supply(self, dt):
         h = self.driver.health()
         v, a = h.get("voltage_v"), h.get("current_a")
-        self.battery.update(dt, v, a)
+        base, self.servo_a = self.power.split(a, self.camera_on(), self.gamepad_on())
+        self.supply_a = base + self.servo_a; self.supply_peak_a = max(self.supply_peak_a, self.supply_a)
+        self.battery.update(dt, v, self.supply_a, self.servo_a)
         if self.battery_path and self.t - self._bat_saved >= 30.0:
             self._bat_saved = self.t
             self.save_battery()
@@ -995,7 +1001,7 @@ class Robot(object):
             self._low_voltage_step(float(v))
         if isinstance(v, (int, float)) and self.t - self._hist_t >= 0.2:
             self._hist_t = self.t
-            self.history.append((round(self.t, 1), round(float(v), 2), round(float(a or 0.0), 2)))
+            self.history.append((round(self.t, 1), round(float(v), 2), round(self.supply_a, 2)))
             if len(self.history) > 4500:
                 del self.history[:len(self.history) - 4500]
 
@@ -1225,7 +1231,7 @@ class Robot(object):
             f[n] = v if n not in f else f[n] + 0.2 * (v - f[n])
         if max(abs(v) for v in cur.values()) > self.at_abort_ma:
             self.autotrim = None
-            self._note("auto-trim stopped: a femur drew more than %d mA" % self.at_abort_ma)
+            self._note("auto-trim stopped: a femur was over %d%% load" % round(self.at_abort_ma / 26.9))
             return {}
         ph = at["phase"]
         legs = self.geo.leg_order
@@ -1235,7 +1241,7 @@ class Robot(object):
                     at["before"] = dict(f)
                 mean0 = sum(abs(v) for v in f.values()) / max(1, len(f))
                 if mean0 < self.at_min_ma:
-                    self._note("balancing skipped: the femurs draw only %d mA on average (under %d), so the feet are not carrying the robot's weight (on blocks? torque low?) and the currents are just noise; foot trims left unchanged" % (round(mean0), round(self.at_min_ma)))
+                    self._note("balancing skipped: the femurs carry only %d%% load on average (under %d%%), so the feet are not carrying the robot's weight (on blocks? torque low?) and the readings are just noise; foot trims left unchanged" % (round(mean0 / 26.9), round(self.at_min_ma / 26.9)))
                     self.autotrim = None
                     return {}
                 at["sp0"] = self._spread(f)
@@ -1289,10 +1295,10 @@ class Robot(object):
         at = self.autotrim
         f, b = at["f"], at["before"]
         self.save_trims()
-        self._note("%s: femur currents %d..%d mA before, %d..%d mA after (spread %d%% -> %d%%); foot trims (mm, + = up): %s" % (
+        self._note("%s: femur loads %.1f..%.1f%% before, %.1f..%.1f%% after (spread %d%% -> %d%%); foot trims (mm, + = up): %s" % (
             "ready to walk" if at["mode"] == "stand" else "auto-trim done",
-            min(abs(x) for x in b.values()), max(abs(x) for x in b.values()), min(abs(x) for x in f.values()),
-            max(abs(x) for x in f.values()), round(100 * self._spread(b)), round(100 * self._spread(f)),
+            min(abs(x) for x in b.values()) / 26.9, max(abs(x) for x in b.values()) / 26.9, min(abs(x) for x in f.values()) / 26.9,
+            max(abs(x) for x in f.values()) / 26.9, round(100 * self._spread(b)), round(100 * self._spread(f)),
             ", ".join("%s %+.1f" % (n.replace("_", " "), v) for n, v in self.trim.items())))
         self.autotrim = None
 
@@ -1440,7 +1446,7 @@ class Robot(object):
             if self.clip_recent > 0.3:
                 warns.append("joint speed limiter active")
             dh = self.driver.health()
-            v, amps = dh.get("voltage_v"), dh.get("current_a")
+            v, amps = dh.get("voltage_v"), self.supply_a
             if isinstance(v, (int, float)):
                 if v < self.v_low:
                     warns.append("servo supply LOW: %.1f V" % v)
@@ -1452,7 +1458,7 @@ class Robot(object):
             if isinstance(lat, (int, float)) and lat > 4:
                 warns.append("USB serial latency timer is %d ms (should be 1): servo bus will be slow" % lat)
             if isinstance(amps, (int, float)) and amps > self.i_warn:
-                warns.append("servo current high: %.1f A" % amps)
+                warns.append("supply current high: about %.1f A" % amps)
             bat = self.battery.status()
             if bat and not bat["warming_up"]:
                 if bat["pct"] <= self.battery.crit_pct:
@@ -1473,7 +1479,7 @@ class Robot(object):
                     "legs": legs, "warnings": warns, "notes": list(self.notes),
                     "stats": dict(self.stats), "sit_pending": self.sit_pending,
                     "transition": None if not self.tr else round(min(1.0, self.tr["t"] / self.tr["dur"]), 2),
-                    "driver": dh, "battery": bat, "armed": self.armed, "recording": self.rec is not None, "settling": self.settle is not None or (self.autotrim is not None and self.autotrim.get("mode") == "stand"),
+                    "driver": dh, "battery": bat, "supply_a": round(self.supply_a, 2), "servo_a": round(self.servo_a, 2), "supply_peak_a": round(self.supply_peak_a, 2), "armed": self.armed, "recording": self.rec is not None, "settling": self.settle is not None or (self.autotrim is not None and self.autotrim.get("mode") == "stand"),
                     "autotrim": None if self.autotrim is None else {"phase": self.autotrim["phase"], "pass": self.autotrim["stage"] + 1, "mode": self.autotrim["mode"],
                         "leg": None},
                     "trim": dict((n, round(v, 1)) for n, v in self.trim_cur.items()),

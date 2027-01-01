@@ -1,2 +1,2 @@
 """HexStrider (package pxhex) - replacement controller for the PhantomX Hexapod MK-IV (pxmark4)."""
-__version__ = "0.7.2"
+__version__ = "0.7.3"

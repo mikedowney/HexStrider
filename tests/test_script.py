@@ -168,8 +168,8 @@ say "never"
 
     def test_sensors(self):
         r, d, g = rig(STAND); r.imu.heading = 42.0; r.imu.roll = 1.5
-        play(r, "say heading, tilt_roll, on_stand, on_floor, standing, walking, height_now\nsay ma(LF, femur), temp(RB, tibia) > 0, volts > 5, battery >= 0, amps >= 0, temperature > 0\nwait until heading > 100 max 5\nsay timed_out", each=lambda t: setattr(r.imu, "heading", 42.0 + 60 * t))
-        self.assertEqual(log(r)[0], "43.2 1.5 1 0 1 0 95"); self.assertEqual(log(r)[1], "-43 1 1 1 1 1"); self.assertEqual(log(r)[2], "0")
+        play(r, "say heading, tilt_roll, on_stand, on_floor, standing, walking, height_now\nsay ma(LF, femur), load(LF, femur), temp(RB, tibia) > 0, volts > 5, battery >= 0, amps >= 0, temperature > 0\nwait until heading > 100 max 5\nsay timed_out", each=lambda t: setattr(r.imu, "heading", 42.0 + 60 * t))
+        self.assertEqual(log(r)[0], "43.2 1.5 1 0 1 0 95"); self.assertEqual(log(r)[1], "-43 -1.6 1 1 1 1 1"); self.assertEqual(log(r)[2], "0")
         r.imu.ok = False; play(r, "wait 0.1\nsay heading"); self.assertEqual((r.script.state, r.script.line), ("error", 2)); self.assertIn("IMU", r.script.error); self.assertEqual(r.state, "STANDING")
 
     def test_endless_loops_do_not_hold_up_the_robot(self):

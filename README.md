@@ -17,14 +17,14 @@ Internally the code, folder, systemd unit and settings directory are still calle
 
 ## What it does
 
-- **Web interface** on port 8080: touch joysticks, keyboard control, a live 3D model of the robot, a supply voltage and current graph with a battery estimate, a table of all 18 servos (position, error, current, temperature), an event log and a walk recorder. It fits one screen and has a phone layout.
+- **Web interface** on port 8080: touch joysticks, keyboard control, a live 3D model of the robot, a supply voltage and current graph with a battery estimate, a table of all 18 servos (position, error, load, temperature), an event log and a walk recorder. It fits one screen and has a phone layout.
 - **Gamepad**: a Bluetooth PS4 pad paired with the Pi, read directly from `/dev/input/js0`. Buttons can be re-mapped from the page.
 - **Live camera** (Raspberry Pi camera, tested with Camera Module 3 Wide) in the main area of the page, or in its own tab on a phone. It runs only while someone is watching. Focus, frame rate, size, exposure, shutter, gain, color and white balance can be set on the page.
 - **IMU tab** (BNO085): artificial horizon, roll, pitch and relative heading, an option to tilt the 3D robot with it, and a small horizon with the heading over the camera picture. Display only for now.
 - **Three gaits**: tripod, ripple and wave, with adjustable speed, body height, roll, pitch and yaw.
 - **Poses**: Stand, Sit (belly on the floor), Curl and sleep (legs tucked in tight and servos off, for a robot on its stand or being carried), Sky (all six legs straight up) and Service (legs straight out, to reach screws and cables). From standing: Wave and four dances (Dance, Twist, Hula, Tap) with a tempo slider.
 - **Scripts**: a tab for small text programs that drive everything the page can, plus single feet and joints, formulas, sensors and recordings, so new moves can be tried without installing a new version. Six examples are included.
-- **Stand-up and sit-down** sequences that start from the measured joint positions, then re-plant the feet and balance the load across the six femur servos using their current readings.
+- **Stand-up and sit-down** sequences that start from the measured joint positions, then re-plant the feet and balance the load across the six femur servos using their load readings.
 - **A safety layer**: boots asleep, watchdog on every drive command, latching E-STOP, joint limits enforced three times, joint-speed limiter, servo hardware-error detection, and a clean sit-down on shutdown.
 - **A built-in documentation page** (`/docs`, also in `pxhex/web/docs.html`) with the mechanics, the kinematics derivation, the gait maths, the driver rules, the HTTP API and the configuration reference. It is served by the robot itself, so it works without internet.
 
@@ -47,7 +47,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
                   U2D2 (USB) ──TTL bus, 1 Mbaud──► 18 × XL430-W250-T
 ```
 
-- **Control loop.** 50 Hz (`control_hz`). Every tick: read all 18 servos (position, current, velocity, voltage, temperature) in one sync-read, update the state machine, compute foot targets, solve inverse kinematics, clamp, and sync-write the 18 goal positions. On the real robot the full read measured 8.0 ms on average (8.1 ms worst of 200 cycles), well inside the 20 ms tick.
+- **Control loop.** 50 Hz (`control_hz`). Every tick: read all 18 servos (position, load, velocity, voltage, temperature) in one sync-read, update the state machine, compute foot targets, solve inverse kinematics, clamp, and sync-write the 18 goal positions. On the real robot the full read measured 8.0 ms on average (8.1 ms worst of 200 cycles), well inside the 20 ms tick.
 - **Kinematics.** Each leg is a coxa (yaw) plus a femur and a tibia (a planar two-link arm). Forward and inverse kinematics are analytic. Body roll, pitch, yaw and height are applied to the foot targets before the solve. The same conventions as the old Interbotix code are used, and the tests cross-check against a transcription of the old solver.
 - **Gait engine.** A velocity command in [-1, 1] for forward, sideways and turn becomes foot positions. In stance the foot is exactly stationary on the ground (derived in closed form for any mix of walking and turning, and a test measures that stance feet do not slide). In swing the foot follows a raised-cosine lift and a cubic Hermite path whose end tangents match the stance velocity, so a foot never stops dead at lift-off or touch-down. Strides are slew-limited so stick flicks do not jerk the robot. If any foot is unreachable, the controller holds the last good pose and shrinks the stride until it fits.
 - **Stand-up and balancing.** The rise is staged (lift, centre, lower, push), starting from the measured pose. After standing, each foot height is trimmed from the femur currents until the six legs carry equal load. The balancing step is skipped when the robot is on blocks (it detects an unloaded femur) and aborts if a femur current gets too high.
@@ -148,7 +148,7 @@ python3 hwtest.py bench
 
   Move every joint by hand to both ends while it records. Then put the limits **at least 3° inside** the measured stops.
 - **Pose**: `home_height_mm`, `home_radius_mm`, `height_range_mm`.
-- **Power**: `battery` (cells, capacity) and the voltage and current warnings in `safety`. The charge estimate assumes a LiPo. Set `"enabled": false` on a bench supply.
+- **Power**: `battery` (cells, capacity) and the voltage and current warnings in `safety`. The XL430 reports load, not current, so the current and the mAh are estimates: `power` holds the constants, fitted to one robot. The charge estimate assumes a LiPo. Set `"enabled": false` on a bench supply.
 
 The full reference is section 13 of the documentation page.
 
