@@ -57,6 +57,11 @@ class StandDetectTest(unittest.TestCase):
             r.imu = FakeImu(); run(r, 3.0); self.assertIsNone(r.feet_loaded)
         r, d, g = rig(STAND, imu=False); r.command({"type": "sit"}); self.assertTrue(until(r, "SLEEP")); self.assertIsNone(r.feet_loaded)
 
+    def test_imu_dropouts_are_logged_once(self):
+        r, d, g = new_robot(); r.imu = FakeImu(); run(r, 3.0); said = lambda: [x for x in r.notes if "IMU" in x]
+        self.assertEqual(said(), []); r.imu.ok = False; run(r, 5.0); self.assertEqual(len(said()), 1); r.imu.ok = True; run(r, 5.0); self.assertEqual(len(said()), 2); self.assertIn("back", said()[1])
+        r, d, g = new_robot(); r.imu = FakeImu(); r.imu.ok = False; run(r, 5.0); self.assertEqual([x for x in r.notes if "IMU" in x], []); run(r, 8.0); self.assertEqual(len([x for x in r.notes if "IMU" in x]), 1)
+
     def test_estop_forgets(self):
         r, d, g = rig(STAND); r.command({"type": "estop"}); run(r, 0.1); self.assertIsNone(r.feet_loaded)
 

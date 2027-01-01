@@ -148,6 +148,7 @@ class Robot(object):
         self.at_min_ma = float(ac.get("min_load_ma", 150.0))           # mean femur current below this: the feet are not carrying the robot, so there is nothing to equalise
         self.feet_loaded = None        # True: standing on the floor, False: feet in the air (on the stand), None: not known
         self.imu = None                # run.py sets this; used to notice that the robot was picked up while it is not standing
+        self._imu_ok = None; self._imu_n = 0
         self._gr_t = 0.0; self._gr_ref = None; self._gr_rest = 0.0; self._gr_n = 0
         self.at_settle = float(ac.get("settle_s", 0.8))              # pause after the re-plant before the loop starts, so the currents are steady
         self.at_abort_ma = float(ac.get("abort_ma", 1600.0))        # stop at once if any femur draws more than this
@@ -472,6 +473,25 @@ class Robot(object):
             return (s["roll"], s["pitch"], s["heading"], math.sqrt(sum(a * a for a in s["accel"]))) if s and s.get("ok") else None
         except Exception:                              # an IMU problem must never disturb the robot
             return None
+
+    def _imu_watch(self):
+        """Once a second: a line in the log when the IMU goes silent or comes back."""
+        self._imu_n += 1
+        if self.imu is None or self._imu_n % 50:
+            return
+        try:
+            s = self.imu.status()
+        except Exception:
+            return
+        ok = bool(s.get("ok"))
+        if self._imu_ok is None and not ok and self._imu_n < 500:          # it may take a few seconds to start
+            return
+        if ok != self._imu_ok:
+            if not ok:
+                self._note("IMU: no data (%s)" % s.get("error", "silent"))
+            elif self._imu_ok is False:
+                self._note("IMU: data is back")
+            self._imu_ok = ok
 
     def _ground_step(self, dt):
         """Are the feet carrying the robot? Only standing still tells: the femurs then push (about +270 mA on average on the floor)
@@ -952,6 +972,7 @@ class Robot(object):
                         self.trim_cur = dict((n, 0.0) for n in self.geo.leg_order)
                     self.speed_v = [0.0, 0.0]; self.speed_mm_s = 0.0; self.yaw_rate = 0.0; self._prev_feet = None
                 self._ground_step(dt)
+                self._imu_watch()
                 if getattr(self, "rec", None) is not None:
                     self.rec.append(self._record_row(dt))
                     if len(self.rec) >= self.REC_MAX:

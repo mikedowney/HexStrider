@@ -281,3 +281,8 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 
 - `record start` while a recording is running gives a warning and the script goes on. That recording continues, and the matching `record stop` leaves it running. `record stop` without a recording is a warning too.
 - Checked on the robot on its stand (2026-12-31): a 35-second script with body, feet, single joints, a formula, walking, a dance and all legs from sitting, while a recording from the page was running.
+
+## 0.7.2 - small fixes
+
+- Scripts tab: the line numbers stay in step with the text at the very end of a long script, and the scrollbars are dark.
+- The event log says when the IMU goes silent and when its data is back.
