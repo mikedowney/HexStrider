@@ -120,7 +120,7 @@ Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right
 | Inside width of each fork | 42.0 mm |
 | Outside width, depth, metal | 45.2 mm, 31.2 mm, 1.6 mm aluminum, about 11 g each |
 | Horn and idler holes | 8 x 2.1 mm on a 16 mm circle (4 are used), one 8.2 mm hole in the middle |
-| Servo with horn and idler | about 40 mm wide, not centered: 20.9 mm from the middle of the case to the face of the horn, 19.0 mm to the face of the idler |
+| Servo with horn and idler | 38.0 mm between the two faces that the bracket touches, 19.0 mm to each side of the middle of the case. The raised center of the horn goes into the 8.2 mm hole |
 | Spacer ring at the idler | printed, 3 mm thick, 20.5 mm wide, 10.2 mm hole |
 
 **Option 1, the smallest change: have the same bracket made.** A laser cutting and bending service can make it from 1.6 mm aluminum. Everything else on the robot stays as it is.
@@ -151,13 +151,35 @@ Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right
 - Leave room for the servo cables and for a screwdriver at the horn and idler screws, and check that the femur still reaches its joint limits.
 - Test one leg on a stand before the robot walks on it, and have someone qualified check the design.
 
-**Option 3: the ROBOTIS hinge frame, FR11-H101K.** It is made for the XL430 and its set includes the idler, but it is not a drop-in part. It measures about 38 mm inside, 42 mm outside and 28.5 mm from the axis to the back (taken from the CAD model of a ROBOTIS arm, so check your own). That means:
+**Option 3: ROBOTIS hinge frames, FR11-H101K, without the printed shells.** These are made for the XL430 and are still listed by ROBOTIS ([product page](https://robotis.us/products/fr11-h101k-set), $31.40 for each set, sold out on 2027-01-01). Nobody has built this either. The sizes below were measured in the CAD model of a ROBOTIS arm that uses this kind of frame, so check yours.
 
-- no spacer ring, because there is no room for it
-- new shells, because the printed ones fit the IL-F2
-- a coxa of about 57 mm: set `coxa_mm` to the distance that you measure, then check the joint limits and the clearances between the legs again
-- new holes or a printed plate where the two brackets meet, because the hole patterns have not been compared
-- a much higher price: $31.40 for each set in January 2027, and it was sold out
+| | IL-F2 | ROBOTIS frame |
+|---|---|---|
+| Width inside / outside | 42.0 / 45.2 mm | 38.0 / 42.0 mm |
+| Depth, metal | 31.2 mm, 1.6 mm | 25.0 mm, 2.0 mm |
+| Axis to back | 26.45 mm | 28.5 mm |
+| Two of them back to back (`coxa_mm`) | 52.9 mm | **57.0 mm** |
+
+*Hardware*
+
+- You need 12 sets. Each includes the idler for its servo, so only the 6 tibia servos need a separate HN11-I101.
+- No printed 3 mm ring and no coxa shells. The servo with its horn and idler is 38 mm wide and fits the frame directly, in the middle.
+- Bolt the two frames back to back, one turned by 90 degrees. The back has eight 2.0 mm holes on a 16 mm circle, 45 degrees apart, so the holes of both frames line up. Use at least four M2 screws with nuts or thread lock, and check that the screw heads clear the end of the servo.
+- Without the shells the cables are open. Tie them so that no joint can pinch them, and turn every joint by hand through its full range with the power off.
+
+*Software: two numbers in `config.json`*
+
+| Setting | Author's robot | ROBOTIS frames |
+|---|---|---|
+| `geometry.coxa_mm` | 52.907539 | 57.0, or what you measure |
+| `pose.home_radius_mm` | 162.907539 | 167.0 (always `coxa_mm` + 110) |
+
+- No code has to change. The kinematics, the gait, the poses and the 3D view all take the coxa length from the configuration.
+- Change both together. With +110 the femur and tibia stand at the same angles as before (-37.4 and 60.0 degrees), so the load on those servos stays about the same. The feet stand about 4 mm further out.
+- There is one coxa length for all six legs, so the robot cannot mix both kinds of bracket.
+- **Measure the joint limits again** with `python3 hwtest.py --out stops.json stops`, and put `joint_limits_deg` and `joint_limits_by_leg_deg` at least 3 degrees inside the stops. The values in this repository were measured with the IL-F2 brackets and the shells. Until that is done, do not use Curl or Sky.
+- Afterwards start on a stand with single legs (`python3 hwtest.py leg left_front`), then stand, sit and walk slowly. On the floor, press *Clear trims* and then *Auto-trim feet*: the old foot trims no longer fit.
+- Checked in simulation only: with these two numbers 228 of the 229 tests pass. The one that fails, `test_dimensions_match_stock_and_cad`, compares `coxa_mm` with the original 52.9 mm. Change the expected value there.
 
 ## Software settings
 

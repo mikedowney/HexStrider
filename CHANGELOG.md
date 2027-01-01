@@ -327,3 +327,4 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Docs**: servo cables and the metal IL-F2 leg bracket in the parts list, and why the ROBOTIS FR11-H101K frame is not the same part.
 - **Notes for builders**: what to do if the metal leg brackets are no longer sold, with the sizes to keep, in `hardware/`. Ideas only, nothing of it is built.
 - **Leg bracket drawing**: STEP and DXF files of the metal leg bracket, to have it cut and bent. Not made or tested yet.
+- **ROBOTIS FR11-H101K frames**: what changes in the hardware and in `config.json` when they replace the metal leg brackets and the coxa shells. Simulation only.
