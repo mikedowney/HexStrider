@@ -286,3 +286,9 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 
 - Scripts tab: the line numbers stay in step with the text at the very end of a long script, and the scrollbars are dark.
 - The event log says when the IMU goes silent and when its data is back.
+
+## Hardware, January 2027 - printed shell
+
+- **Shell**: a one-piece spider shell that clips on the top deck, as STL and 3MF, with print and fitting notes, in `hardware/`. Printed and fitted on the robot: 77 g.
+- **Pictures**: the whole robot with its legs and shell, in the README, `hardware/` and section 2.3 of the documentation. The picture of the open body stays. The layout drawing in section 2.1 shows the outline of the shell.
+- **Servo name** written in full: Dynamixel XL430-W250-T. The program itself is unchanged.

@@ -1,10 +1,10 @@
-"""A simulated Dynamixel bus: emulated XL430-W250 servos that speak the real protocol 2.0 packets.
+"""A simulated Dynamixel bus: emulated XL430-W250-T servos that speak the real protocol 2.0 packets.
 
 Used for tests and for `run.py --simbus`, which drives the complete hardware path (packets, CRC, sync read/write,
 torque rules, error handling) without any hardware. Fault injection hooks let the tests drop replies, corrupt
 packets, kill servos and raise hardware errors.
 
-Register layout follows the XL430-W250 control table (addresses in bytes).
+Register layout follows the XL430-W250-T control table (addresses in bytes).
 """
 import math
 import struct

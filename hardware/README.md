@@ -1,18 +1,35 @@
 # Printed body parts
 
-Three printed parts that replace the original body plates of a PhantomX MK-IV style hexapod with XL430-W250 servos. They hold a Raspberry Pi 4, the U2D2 power hub, a BNO085 IMU, a Camera Module 3, two servo expansion boards, a 5 V converter and a 3S battery. The leg mounting holes are in the original places.
+Four printed parts: three that replace the original body plates of a PhantomX MK-IV style hexapod with XL430-W250-T servos, and a shell that clips on top. They hold a Raspberry Pi 4, the U2D2 power hub, a BNO085 IMU, a Camera Module 3, two servo expansion boards, a 5 V converter and a 3S battery. The leg mounting holes are in the original places.
 
-![The assembled body, without legs](assembly.png)
+The whole robot, standing at 95 mm:
+
+![The robot with its legs and shell: angled, from above, from the front and from the left](robot.png)
+
+Under the shell, without the legs, showing where the boards go:
+
+![The assembled body, without legs and shell](assembly.png)
 
 | Part | Files | Size (mm) | PLA | Walls | Infill |
 |---|---|---|---|---|---|
 | Top deck | [STL](top_deck.stl) · [3MF](top_deck.3mf) | 228 x 142 x 15.4 | about 63 g | 3 | 10 % |
 | Bottom tray | [STL](bottom_tray.stl) · [3MF](bottom_tray.3mf) | 233 x 146 x 20 | about 76 g | 3 | 10 % |
 | Camera bracket | [STL](camera_bracket.stl) · [3MF](camera_bracket.3mf) | 46 x 17.6 x 15 | about 4 g | 4 | 25 % |
+| Shell | [STL](shell.stl) · [3MF](shell.3mf) | 227 x 115 x 72.5 | 77 g as printed | 3 | 15 % |
 
-Print in PLA with 0.2 mm layers and **no supports**, lying as the files lie. The bed must be at least 235 mm wide. The 3MF files carry the wall and infill settings; check that your slicer kept them. An STL always follows the slicer. PLA softens at about 55 to 60 °C, so keep the robot out of a hot car.
+Print in PLA with 0.2 mm layers, lying as the files lie. The decks and the bracket need **no supports**. The shell **needs supports**, see below. The bed must be at least 235 mm wide. The 3MF files carry the wall and infill settings; check that your slicer kept them. An STL always follows the slicer. PLA softens at about 55 to 60 °C, so keep the robot out of a hot car.
 
-The shell and the legs are not included.
+The legs are not included.
+
+## The shell
+
+A smooth, closed spider body with a 1.3 mm wall. Four clips hold it on the edge of the top deck, so it needs no screws.
+
+- **Printing:** open side down, with supports inside it and under the rim. In Bambu Studio choose tree supports, and leave "on build plate only" off. Only the four clip tips touch the bed, so add a brim of 5 to 8 mm.
+- **Removing the supports:** start in the middle and do the clips last. The layers run across the clips, so they can snap if you pry against them.
+- **Fitting:** ease the clips on one side at a time. Keep the camera ribbon low over the USB jacks. The tallest cable may reach 35 mm above the deck.
+- **Before the first walk:** put the robot on a stand and run Stand, Sit and Curl slowly. Watch that no leg touches the shell.
+- **Top of the shell:** 83 mm above the hip plane, so 178 mm above the floor when standing at 95 mm.
 
 ## Before you use them
 
@@ -46,7 +63,7 @@ The heads of the lower servo screws sit in recesses 5.6 mm wide and 5 mm deep.
 
 | Item | Size it was made for |
 |---|---|
-| Servo pockets | XL430-W250: case 28.5 mm wide, screw pockets 2.65 mm deep with 15.5 mm between them |
+| Servo pockets | XL430-W250-T: case 28.5 mm wide, screw pockets 2.65 mm deep with 15.5 mm between them |
 | Gap between the decks | 34 mm, the height of the servo |
 | Pi | 58 x 49 mm holes, 10 mm posts |
 | Power hub board (48 x 57 mm) | 28.5 x 42 mm holes, 8.5 mm posts |
@@ -58,7 +75,7 @@ The heads of the lower servo screws sit in recesses 5.6 mm wide and 5 mm deep.
 
 ## Assembly notes
 
-- **Camera ribbon (150 mm):** over the USB jacks, down through the slot in the top deck, a loose U-turn below the camera and up into its connector. The lens then faces forward and the picture is upright. Keep it low over the jacks if you use a shell.
+- **Camera ribbon (150 mm):** over the USB jacks, down through the slot in the top deck, a loose U-turn below the camera and up into its connector. The lens then faces forward and the picture is upright. Keep it low over the jacks so that it fits under the shell.
 - **Battery leads:** both plugs come out at the rear under the converter board. Cable ties through the slots behind the battery take the pull.
 - **Servos:** bring the cables up through the openings first, seat the pads in all six servos, start all the screws, then tighten them evenly.
 

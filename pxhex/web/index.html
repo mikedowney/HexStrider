@@ -504,7 +504,7 @@ const LEGVIEWS=[
   ["servo ID","bus address",(l,i)=>l.servo?l.servo.id[i]:"-"],
   ["direction","drive mode",(l,i)=>l.servo&&l.servo.drive[i]!=null?l.servo.drive[i]:"-"],
   ["mode","operating mode",(l,i)=>l.servo&&l.servo.op_mode[i]!=null?l.servo.op_mode[i]:"-"],
-  ["model","model number (1060 = XL430-W250)",(l,i)=>l.servo&&l.servo.model[i]!=null?l.servo.model[i]:"-"],
+  ["model","model number (1060 = XL430-W250-T)",(l,i)=>l.servo&&l.servo.model[i]!=null?l.servo.model[i]:"-"],
   ["firmware","firmware version",(l,i)=>l.servo&&l.servo.fw[i]!=null?l.servo.fw[i]:"-"],
   ["homing offset","ticks (must be 0)",(l,i)=>l.servo&&l.servo.homing[i]!=null?l.servo.homing[i]:"-"],
 ];

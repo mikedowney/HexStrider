@@ -1,6 +1,6 @@
 # HexStrider
 
-**A browser- and gamepad-driven controller for a PhantomX Hexapod MK-IV: 18 Dynamixel XL430 servos, a Raspberry Pi 4, pure Python, no ROS.**
+**A browser- and gamepad-driven controller for a PhantomX Hexapod MK-IV: 18 Dynamixel XL430-W250-T servos, a Raspberry Pi 4, pure Python, no ROS.**
 
 HexStrider replaced the Interbotix ROS1 software on a hexapod with custom printed legs. It runs entirely from the Python standard library: it speaks Dynamixel protocol 2.0 itself, solves the leg kinematics itself, plans the gaits itself and serves its own web page. Open the page on a phone or laptop (or pair a PS4 controller to the Pi) and drive.
 
@@ -44,7 +44,7 @@ Internally the code, folder, systemd unit and settings directory are still calle
                       ▼
                  hwdriver.py + dynamixel.py   one sync read and one sync write per tick
                       │
-                  U2D2 (USB) ──TTL bus, 1 Mbaud──► 18 × XL430-W250
+                  U2D2 (USB) ──TTL bus, 1 Mbaud──► 18 × XL430-W250-T
 ```
 
 - **Control loop.** 50 Hz (`control_hz`). Every tick: read all 18 servos (position, current, velocity, voltage, temperature) in one sync-read, update the state machine, compute foot targets, solve inverse kinematics, clamp, and sync-write the 18 goal positions. On the real robot the full read measured 8.0 ms on average (8.1 ms worst of 200 cycles), well inside the 20 ms tick.
@@ -62,10 +62,10 @@ The documentation page covers all of this in depth, with equations and a worked 
 | Part | What the author uses |
 |---|---|
 | Robot | PhantomX Hexapod MK-IV (Interbotix, now discontinued) with custom printed legs. Six legs, three joints each: coxa, femur, tibia |
-| Servos | 18 × Dynamixel XL430-W250 (model number 1060), IDs 1-18 |
+| Servos | 18 × Dynamixel XL430-W250-T (model number 1060), IDs 1-18 |
 | Servo adapter | ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014) |
 | Computer | Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie), Python 3.13 |
-| Body | Printed top deck, bottom tray and camera bracket: files, screws and notes in [`hardware/`](hardware/README.md) |
+| Body | Printed top deck, bottom tray, camera bracket and spider shell: files, screws and notes in [`hardware/`](hardware/README.md) |
 | Power | 3S LiPo (2200 mAh in the config) for the servos, and a 5 V, 3 A converter (SunFounder DC-DC Module, 6.5 to 28 V in) on the same battery for the Pi, wired to its header pins |
 | Camera | Raspberry Pi Camera Module 3 Wide NoIR, SC0875 (optional). For normal daytime colors order the Wide version, SC0874 |
 | IMU | Adafruit BNO085 breakout, 4754 (optional), in UART-RVC mode |
@@ -77,9 +77,13 @@ Tested on a Raspberry Pi 4 with Raspberry Pi OS Lite (Trixie), and before that w
 
 ## Printed parts
 
-[![The printed body, without legs](hardware/assembly.png)](hardware/README.md)
+[![The whole robot with its legs and shell](hardware/robot.png)](hardware/README.md)
 
-The top deck, bottom tray and camera bracket are in [`hardware/`](hardware/README.md) as STL and 3MF, with print settings, a screw list and assembly notes. They print in PLA without supports. The legs and the shell are not included.
+The top deck, bottom tray, camera bracket and the clip-on spider shell are in [`hardware/`](hardware/README.md) as STL and 3MF, with print settings, a screw list and assembly notes. All print in PLA. Only the shell needs supports. The legs are not included.
+
+Under the shell, without the legs:
+
+[![The printed body, without legs and shell](hardware/assembly.png)](hardware/README.md)
 
 ## Getting it running on your own hardware
 
@@ -206,7 +210,7 @@ Diagrams, a header pin map and checks are in [section 2.6 of the documentation](
 
 ### If your robot is different
 
-The software assumes six legs of three joints each (a yaw coxa, then a femur and tibia that bend in one plane) and Dynamixel XL430 servos (model 1060, protocol 2.0). A different hexapod with the same layout needs only `config.json`. A different servo needs changes in `pxhex/hwdriver.py` (the control-table addresses and the angle conversion). A different leg design needs changes in `pxhex/kinematics.py`. The simulator lets you develop and test all of that without hardware.
+The software assumes six legs of three joints each (a yaw coxa, then a femur and tibia that bend in one plane) and Dynamixel XL430-W250-T servos (model 1060, protocol 2.0). A different hexapod with the same layout needs only `config.json`. A different servo needs changes in `pxhex/hwdriver.py` (the control-table addresses and the angle conversion). A different leg design needs changes in `pxhex/kinematics.py`. The simulator lets you develop and test all of that without hardware.
 
 ## Safety design
 

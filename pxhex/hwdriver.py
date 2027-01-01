@@ -1,4 +1,4 @@
-"""Real servo driver: 18 Dynamixel XL430-W250 on one U2D2 bus.
+"""Real servo driver: 18 Dynamixel XL430-W250-T on one U2D2 bus.
 
 Design rules (every one of them exists because the alternative can hurt the robot):
   * connect() only reads: it checks every servo's model, operating mode, drive mode and homing offset against what the
