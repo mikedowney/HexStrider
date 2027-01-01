@@ -260,9 +260,13 @@
   "power": {
     "_comment": "Estimated current from the battery: idle + camera + gamepad + amps_per_load x the sum of the 18 servo loads (1.0 = one servo at full drive). Fitted to a bench supply at 12 V.",
     "idle_a": 1.1,
+    "servo_idle_a": 0.79,
     "camera_a": 0.08,
     "gamepad_a": 0.03,
     "amps_per_load": 0.60
+  },
+  "script": {
+    "hold_load_pct": 50
   },
   "battery": {
     "_comment": "Charge estimate for the LiPo pack. Meaningless on a bench supply. A fresh 3S LiPo is about 12.6 V.",

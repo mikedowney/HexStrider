@@ -22,15 +22,16 @@ LEGACY_A_PER_LOAD = 2.69          # drivers report "current_a" = sum of loads * 
 class PowerModel(object):
     def __init__(self, cfg=None):
         c = dict(cfg or {})
+        self.servo_idle_a = float(c.get("servo_idle_a", 0.79))    # the part of idle_a that stops with the servo power switch
         self.idle_a = float(c.get("idle_a", 1.10))                # Pi, IMU, converter losses and the electronics of the 18 servos
         self.camera_a = float(c.get("camera_a", 0.08))
         self.gamepad_a = float(c.get("gamepad_a", 0.03))
         self.amps_per_load = float(c.get("amps_per_load", 0.60))  # per servo-equivalent of full drive
 
-    def split(self, driver_amps, camera=False, gamepad=False):
+    def split(self, driver_amps, camera=False, gamepad=False, servo_power=True):
         """(always-on amps, servo amps) from the driver's legacy figure."""
         a = float(driver_amps) if isinstance(driver_amps, (int, float)) else 0.0
-        return (self.idle_a + (self.camera_a if camera else 0.0) + (self.gamepad_a if gamepad else 0.0),
+        return (self.idle_a - (0.0 if servo_power else self.servo_idle_a) + (self.camera_a if camera else 0.0) + (self.gamepad_a if gamepad else 0.0),
                 max(0.0, a) / LEGACY_A_PER_LOAD * self.amps_per_load)
 
 # typical resting voltage per cell -> state of charge (percent), 4.20 V = full
@@ -65,6 +66,11 @@ class BatteryEstimator(object):
         self.mah_servo = 0.0          # the part of mah_used that moved and held the legs
         self.run_s = 0.0              # time counted since the last reset
         self.seconds = 0.0
+
+    def count(self, dt, amps):
+        """Only add up: for when the servos are off and there is no voltage reading."""
+        if self.enabled:
+            self.mah_used += (max(0.0, amps) + self.extra_a) * dt / 3.6; self.run_s += dt
 
     def update(self, dt, volts, amps, servo_a=None):
         """Call every control tick with the supply voltage (V) and the total current (A); either may be None.

@@ -72,6 +72,7 @@ class DynamixelDriver(Driver):
         self.q = dict((n, tuple(geo.sleep)) for n in self.legs)         # last known joint angles
         self.missed = dict((i, 0) for i in self.all_ids)
         self.tele = {}
+        self.silent = 0                                 # servos that did not answer the last tolerant read (all of them = servo power off)
         self.static = dict((i, {}) for i in self.all_ids)     # read once at connect: model, firmware, operating mode, drive mode, homing offset
         self.live = {}                                       # read every cycle
         self.v_min = None
@@ -168,23 +169,59 @@ class DynamixelDriver(Driver):
             got.update(self.bus.sync_read(miss, R_PRESENT, PRESENT_LEN))
         return got
 
-    def read_joints(self, strict=False):
+    def name_of(self, i):
+        n, j = self.joint_of[i]
+        return "servo %d (%s %s)" % (i, n.replace("_", " "), ("coxa", "femur", "tibia")[j])
+
+    def read_faulted(self):
+        """What can still be read while the robot is in FAULT: servos that are silent or report an error do not stop the others."""
+        return self.read_joints(tolerant=True)
+
+    def clear_errors(self):
+        """Restart servos that locked themselves after an overload or a supply voltage error. Torque must be off. -> names of the restarted ones.
+        Overheating, encoder and electrical errors are left alone: those need a look at the servo first."""
+        if self.torque:
+            raise DriverError("torque is on")
+        done = []
+        for i, (err, _) in sorted(self._read_block(self.all_ids).items()):
+            if not err & 0x80:
+                continue
+            bits = self._hw_error_bits(i)
+            if not bits or bits & ~(1 << 5 | 1 << 0):
+                raise DriverError("%s reports a hardware error: %s. Let it cool and check it, then switch the servo power off and on" % (self.name_of(i), describe_hw_error(bits)))
+            self.bus.reboot(i)
+            for _ in range(20):                               # it is back after about half a second
+                time.sleep(0.1)
+                if self.bus.ping(i) and self._read_retry(i, R_HW_ERROR, 1) == b"\x00":
+                    break
+            else:
+                raise DriverError("%s did not come back after a restart: switch the servo power off and on" % self.name_of(i))
+            done.append("%s, %s" % (self.name_of(i), describe_hw_error(bits)))
+        return done
+
+    def read_joints(self, strict=False, tolerant=False):
         t0 = self.clock()
-        got = self._read_block(self.all_ids, tries=3 if strict else 2)
+        got = self._read_block(self.all_ids, tries=3 if strict else 1 if tolerant else 2)
+        self.silent = len(self.all_ids) - len(got)
         amps_units = 0
         volts, temps = [], []
         for i in self.all_ids:
             n, j = self.joint_of[i]
             if i not in got:
                 self.missed[i] += 1
+                if tolerant:
+                    self.live.pop(i, None)
+                    continue
                 if strict or self.missed[i] > self.max_missed:
-                    raise DriverError("servo %d (%s) is not answering" % (i, n))
+                    if not got:
+                        raise DriverError("no servo answers: is the servo power switched off?")
+                    raise DriverError("%s is not answering" % self.name_of(i))
                 continue
             self.missed[i] = 0
             err, d = got[i]
-            if err & 0x80:                                        # hardware error alert
-                raise DriverError("servo %d (%s) reports a hardware error: %s" % (i, n, describe_hw_error(self._hw_error_bits(i))))
-            if err & 0x7F:
+            if err & 0x80 and not tolerant:                       # hardware error alert
+                raise DriverError("%s reports a hardware error: %s" % (self.name_of(i), describe_hw_error(self._hw_error_bits(i))))
+            if err & 0x7F and not tolerant:
                 raise DriverError("servo %d (%s) status error code %d" % (i, n, err & 0x7F))
             cur = struct.unpack_from("<h", d, 0)[0]
             pos = struct.unpack_from("<i", d, 6)[0]
@@ -203,6 +240,8 @@ class DynamixelDriver(Driver):
             self.v_min = v if self.v_min is None else min(self.v_min, v)
             self.i_peak = max(self.i_peak, a)
             self.tele = {"voltage_v": round(v, 2), "current_a": round(a, 2), "temp_max_c": float(max(temps))}
+        elif tolerant:
+            self.tele = {}                                        # nobody answers: the last voltage says nothing any more
         dt = (self.clock() - t0) * 1000.0
         self.cycles += 1
         self.cycle_ms = dt if self.cycles == 1 else 0.95 * self.cycle_ms + 0.05 * dt
@@ -325,6 +364,7 @@ class DynamixelDriver(Driver):
         if self.latency_ms is not None:
             d["usb_latency_ms"] = self.latency_ms
         d.update(self.tele)
+        d["servos_silent"] = self.silent
         if self.v_min is not None:
             d["voltage_min_v"] = round(self.v_min, 2)
             d["current_peak_a"] = round(self.i_peak, 2)

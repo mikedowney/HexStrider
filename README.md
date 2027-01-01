@@ -249,6 +249,7 @@ The software assumes six legs of three joints each (a yaw coxa, then a femur and
 - Joint speed is limited (250 deg/s on hardware).
 - Servo protection: hardware-error and silent-servo detection, a femur-current abort during balancing, and supply voltage, current and battery warnings.
 - **The web page has no password.** Anyone on the network can drive the robot. Keep it on a trusted network.
+- A servo that locks itself after an overload puts the robot in FAULT with the torque off. **Clear fault** restarts it. When a script has ended and a joint still has to hold more than 50 % load, the robot sits down before it comes to that.
 
 ## Repository layout
 

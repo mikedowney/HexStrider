@@ -297,6 +297,16 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Docs**: a breakdown of the current by part. At rest, 0.79 A of the 1.18 A goes to the electronics of the 18 servos.
 - The current warning is now at 5 A total. Balancing, stand detection and blocked-leg protection are unchanged.
 
+## 0.7.4 - recover from an overloaded servo
+
+- **Clear fault restarts a servo that locked itself after an overload** (it flashes red). Before, only switching the servo power off or `hwtest.py reboot` helped. Overheating, encoder and electrical errors still need a look at the servo first.
+- **After a script:** if a joint has to hold more than 50 % load for 1.5 s, the robot sits down. Before, nothing watched the last pose of a script. Example 06 was run on the floor, and the right back femur held about 66 % until its servo locked.
+- **Example 06** now sits down at the end and says more clearly that it belongs on the stand.
+- **E-STOP with silent servos:** when servos did not answer, the control loop kept the program busy and the E-STOP button and the page could wait many seconds (up to 19 s in a simulation; the torque had already been switched off by then). Now about 0.2 s.
+- **Servo power switch off** is recognized: the fault says so, no old voltage is shown, the mAh counter goes on with what the Pi takes (`servo_idle_a` in `power`), and Clear fault works once the power is back.
+- In FAULT the other servos are still read. E-STOP no longer hides the reason of a fault. The "no data" mark goes away when data is back.
+- Checked on the robot on its stand (2027-01-01): servo power off and on, then Clear fault and Stand. The restart of an overloaded servo and the sitting down after a script are only tested with emulated servos so far.
+
 ## Hardware, January 2027 - printed shell
 
 - **Shell**: a one-piece spider shell that clips on the top deck, as STL and 3MF, with print and fitting notes, in `hardware/`. Printed and fitted on the robot: 77 g.

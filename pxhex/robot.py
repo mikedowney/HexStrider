@@ -151,6 +151,8 @@ class Robot(object):
         self._imu_ok = None; self._imu_n = 0
         self._gr_t = 0.0; self._gr_ref = None; self._gr_rest = 0.0; self._gr_n = 0
         self.at_settle = float(ac.get("settle_s", 0.8))              # pause after the re-plant before the loop starts, so the currents are steady
+        self.hold_ma = 26.9 * float(cfg.get("script", {}).get("hold_load_pct", 50.0))      # a pose left by a script: more load than this for 1.5 s = sit down
+        self._hold_t = 0.0; self._fault_read_t = -1e9
         self.at_abort_ma = float(ac.get("abort_ma", 1600.0))        # stop at once if any femur draws more than this
         self.at_max_trim = float(ac.get("max_trim_mm", 12.0))
         self.trim = dict((n, float(cfg.get("foot_trim_mm", {}).get(n, 0.0))) for n in self.geo.leg_order)    # target foot height trim, mm, + = up
@@ -660,6 +662,8 @@ class Robot(object):
         except Exception:
             pass
         self.torque_on = False
+        if self.state == "FAULT" and self.fault and not self.fault.startswith("E-STOP"):
+            reason = self.fault                            # E-STOP on top of a fault: keep showing what went wrong
         self.state = "FAULT"
         self.fault = reason
         self.tr = None
@@ -673,6 +677,14 @@ class Robot(object):
         if self.state != "FAULT":
             return "no fault"
         try:
+            try:
+                self.driver.disable_torque()
+            except Exception:
+                self.driver.read_joints()                  # says which servo is silent
+                raise
+            done = self.driver.clear_errors() if hasattr(self.driver, "clear_errors") else []      # an overloaded servo stays locked until it restarts
+            for d in done:
+                self._note("restarted %s" % d)
             m = self.driver.read_joints()              # a servo that still reports an error keeps us in FAULT
         except Exception as e:
             self._note("cannot clear: %s" % e)
@@ -683,7 +695,7 @@ class Robot(object):
             self.q_meas = dict(m)
             self.q_cmd = dict(m)
         self._note("fault cleared; pose unknown, press Stand to rise from where the legs are")
-        return "cleared"
+        return "cleared; restarted " + "; ".join(done) if done else "cleared"
 
     def cmd_gait(self, name):
         if name not in GAITS:
@@ -952,7 +964,7 @@ class Robot(object):
             self.stats["ticks"] += 1
             try:
                 self.driver.tick(dt)
-                m = self.driver.read_joints()
+                m = self._read_faulted() if self.state == "FAULT" else self.driver.read_joints()
                 if m:
                     self.q_meas = dict(m)
                 self._sample_supply(dt)
@@ -965,6 +977,7 @@ class Robot(object):
                     self._curl_step(dt)
                 elif self.state == "SCRIPTED":
                     self._write_limited(self.script.apply_joints(dict(self.q_cmd)), dt)
+                    self._hold_guard(dt)
                 elif self.state in ("SLEEP",) + FOLDED and self.torque_on:
                     self.driver.write_joints(self.q_cmd)       # keep holding the folded pose
                 if self.state != "STANDING":
@@ -988,12 +1001,32 @@ class Robot(object):
                 if self.state != "FAULT":
                     self.estop("controller error: %s" % e)
 
+    def _read_faulted(self):
+        """Keep the page alive in FAULT. Silent servos cost a long timeout each time, so then ask only twice a second."""
+        if getattr(self.driver, "silent", 0) and self.t - self._fault_read_t < 0.5:
+            return None
+        self._fault_read_t = self.t
+        return getattr(self.driver, "read_faulted", self.driver.read_joints)()
+
+    def _hold_guard(self, dt):
+        """A script has ended and its pose stays: a servo that has to push hard all the time locks itself after a while. Sit down before that."""
+        sv = self.driver.servo_data() if hasattr(self.driver, "servo_data") and not self.script.running else {}
+        ma, who = max([(abs(v), "%s %s" % (n.replace("_", " "), ("coxa", "femur", "tibia")[j])) for n in sv for j, v in enumerate(sv[n]["cur_ma"]) if v is not None] or [(0.0, "")])
+        self._hold_t = self._hold_t + dt if ma > self.hold_ma else 0.0
+        if self._hold_t > 1.5:
+            self._hold_t = 0.0
+            text = "the %s has to hold %d%% load: sitting down, so that it does not overload" % (who, round(ma / 26.9))
+            self._note(text); self.script.add_log(text)
+            self.cmd_sit()
+
     def _sample_supply(self, dt):
         h = self.driver.health()
         v, a = h.get("voltage_v"), h.get("current_a")
-        base, self.servo_a = self.power.split(a, self.camera_on(), self.gamepad_on())
+        on = self.state != "FAULT" or h.get("servos_silent", 0) < 3 * len(self.geo.leg_order)
+        base, self.servo_a = self.power.split(a, self.camera_on(), self.gamepad_on(), on)
         self.supply_a = base + self.servo_a; self.supply_peak_a = max(self.supply_peak_a, self.supply_a)
-        self.battery.update(dt, v, self.supply_a, self.servo_a)
+        if on: self.battery.update(dt, v, self.supply_a, self.servo_a)
+        else: self.battery.count(dt, self.supply_a)
         if self.battery_path and self.t - self._bat_saved >= 30.0:
             self._bat_saved = self.t
             self.save_battery()
@@ -1501,5 +1534,4 @@ class Robot(object):
             if delay < -0.2:                    # fell far behind: resync instead of bursting
                 nxt = time.monotonic()
                 delay = 0.0
-            if delay > 0:
-                stop_event.wait(delay)
+            stop_event.wait(max(delay, 0.003))      # always let go of the lock for a moment: E-STOP and the page must get in on a slow bus

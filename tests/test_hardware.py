@@ -232,12 +232,43 @@ class RobotThroughDriver(unittest.TestCase):
         sim.inject_hw_error(3, 1 << 5); self.run_for(r, fc, 0.1)
         s = r.snapshot(); self.assertEqual(s["state"], "FAULT"); self.assertIn("overload", s["fault"])
         from pxhex.robot import CommandError
-        with self.assertRaises(CommandError) as c: r.command({"type": "clear"})    # latched error: stays in FAULT, says why
-        self.assertIn("overload", str(c.exception)); self.assertEqual(r.snapshot()["state"], "FAULT")
+        r.command({"type": "estop"}); self.assertIn("overload", r.snapshot()["fault"])                # E-STOP on top does not hide the reason
+        self.run_for(r, fc, 1.0); self.assertIsNotNone(r.snapshot()["driver"].get("voltage_v"))     # the other servos are still read
+        with self.assertRaises(CommandError): r.command({"type": "stand"})
+        self.assertIn("servo 3 (left back tibia)", r.command({"type": "clear"})); self.assertEqual(r.snapshot()["state"], "SLEEP")     # clear restarts it
+        self.assertEqual(sim.servos[3].hw_error, 0); self.assertFalse(any(sv.torque for sv in sim.servos.values()))
+        r.estop("x"); sim.inject_hw_error(3, 1 << 4)                              # electrical shock: not restarted, stays in FAULT, says why
+        with self.assertRaises(CommandError) as c: r.command({"type": "clear"})
+        self.assertIn("electrical shock", str(c.exception)); self.assertEqual(r.snapshot()["state"], "FAULT")
         with self.assertRaises(CommandError): r.command({"type": "stand"})
         self.assertFalse(any(sv.torque for sv in sim.servos.values()))
         sim.servos[3].hw_error = 0; r.command({"type": "clear"}); r.command({"type": "stand"})   # once the servo is healthy again, it works
         self.assertTrue(all(sv.torque for sv in sim.servos.values()))
+
+    def test_servo_power_switch_off_and_on(self):
+        r, d, sim, fc = self.rig(); self.run_for(r, fc, 1)
+        for i in IDS: sim.kill(i)
+        self.run_for(r, fc, 2); s = r.snapshot()
+        self.assertEqual(s["state"], "FAULT"); self.assertIn("power switched off", s["fault"])
+        self.assertIsNone(s["driver"].get("voltage_v")); self.assertAlmostEqual(r.supply_a, 0.31, 2)
+        n = r.battery.mah_used; self.run_for(r, fc, 3.6); self.assertGreater(r.battery.mah_used, n)
+        from pxhex.robot import CommandError
+        with self.assertRaises(CommandError) as c: r.command({"type": "clear"})
+        self.assertIn("power switched off", str(c.exception))
+        for i in IDS: sim.revive(i); sim.servos[i].reg[64] = 0
+        self.run_for(r, fc, 1); self.assertIsNotNone(r.snapshot()["driver"].get("voltage_v"))
+        r.command({"type": "clear"}); r.command({"type": "stand"}); self.run_for(r, fc, 8); self.assertEqual(r.snapshot()["state"], "STANDING")
+
+    def test_pose_left_by_a_script_sits_down_before_a_servo_overloads(self):
+        r, d, sim, fc = self.rig(); r.command({"type": "stand"}); self.run_for(r, fc, 8); r.command({"type": "sit"}); self.run_for(r, fc, 8)
+        r.state = "SCRIPTED"; r.q_cmd = dict(r.q_meas)
+        if not r.torque_on: r._power_up()
+        real = d.servo_data
+        def loaded():
+            out = real(); out["right_back"]["cur_ma"][1] = 26.9 * 66; return out
+        d.servo_data = loaded
+        self.run_for(r, fc, 1.0); self.assertEqual(r.state, "SCRIPTED")
+        self.run_for(r, fc, 1.0); self.assertEqual(r.state, "SITTING"); self.assertIn("right back femur", r.script.log[-1][1])
 
 class BenchTool(unittest.TestCase):
     def setUp(self):

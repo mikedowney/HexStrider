@@ -335,7 +335,7 @@ svg text{font-family:system-ui,sans-serif}
 <p>The times are the capacity divided by the current. Real ones are shorter: a LiPo should not be emptied completely.</p>
 <ul>
 <li><b>At rest, two thirds of the current goes to the servo electronics.</b> They draw it whenever they have power, also in Curl and sleep, which only switches the torque off. To leave the robot parked with the page or the camera running, use <b>Curl and sleep</b> and then the switch on the power hub board.</li>
-<li><b>With that switch off</b> the program cannot reach the servos and goes to FAULT. The voltage comes from the servos, so the page keeps showing the last value it got. That can be too low, for example 10.5 V, because the last reading falls in the moment when the voltage collapses. The mAh counter stands still. After switching back on, clear the fault or restart the program.</li>
+<li><b>With that switch off</b> the robot goes to FAULT with the text "no servo answers: is the servo power switched off?". The voltage comes from the servos, so none is shown, and the mAh counter goes on with 0.31 A plus the camera and the pad. After switching back on, press <b>Clear fault</b>.</li>
 </ul>
 
 <h3 id="compute">2.5 Computer, bus and power</h3>
@@ -685,7 +685,7 @@ foot(s)   = R( -yaw&middot;s ) &middot; ( home - offset(s) )</div>
 <tr><td>SPREADING</td><td>Stretches the legs out into the service pose, with the same check for obstacles.</td></tr>
 <tr><td>SERVICE</td><td>Service pose held with torque on. Sit, Stand, Curl and Sky leave it. Shut down brings the legs in first. <b>E-STOP lets go of the legs, and they drop.</b></td></tr>
 <tr><td>SCRIPTED</td><td>A <a href="#scripts">script</a> has placed single legs from sitting or a folded pose; torque holds them. Sit, Stand and the poses leave it.</td></tr>
-<tr><td>FAULT</td><td>Torque off. Entered by E-STOP, a driver/bus error, a servo hardware error or an internal exception. Leaves only through Clear fault.</td></tr>
+<tr><td>FAULT</td><td>Torque off. Entered by E-STOP, a driver/bus error, a servo hardware error or an internal exception. Leaves only through Clear fault, which also restarts a servo that locked itself after an overload. The servos that still answer are read all the time.</td></tr>
 </table>
 <p>Sit cannot be pressed while RISING. Stand is refused until YES has been pressed (real robot) and from any state but SLEEP, CURLED, SKY or SERVICE. Curl, Sky and Service are accepted from SLEEP (sit first) and from each other, and straight from STANDING when the feet are in the air (<a href="#feetair">below</a>). Torque-on is done by the driver in a safe way: it reads every servo, copies the present position into the goal position <i>before</i> turning torque on, and refuses if any servo moves more than 3&deg; when it comes on.</p>
 <p id="feetair"><b>On the stand or on the floor?</b> While the robot stands still, the six femur currents tell. On the floor they push the body up: about +270 mA each in the recording. On the stand they only hold the legs: about -40 mA. An average above 150 mA counts as the floor, at once. An average below 100 mA with no leg above 150 mA, for a full second, counts as in the air. In the air, Curl, Sky and Service work straight from standing (the legs pass through the folded pose) and the page asks nothing. Anything else counts as not known, and then the robot must sit first and the page asks before the first pose. The currents cannot tell while the robot sits or holds a pose, so there "in the air" is kept only while the IMU shows that the robot has not been moved (3&deg; of tilt, 8&deg; of turn or a jolt); without an IMU it is forgotten. A robot held up in someone's hands also reads as in the air, so keep fingers clear of the legs.</p>
@@ -731,7 +731,8 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <li><b>One bus cycle per tick:</b> one sync read (current, velocity, position, voltage, temperature: addresses 126 - 146 for all 18 servos) and one sync write of goal positions (address 116). A full 18-servo read measured 8.0 ms mean (8.1 ms worst, 200 cycles, no timeouts or checksum errors, USB latency timer 1 ms) on the real robot, comfortably inside the 20 ms tick; <code>hwtest.py bench</code> measures it.</li>
 <li><b>Missed replies</b> are tolerated for 5 cycles (the last position is reused); a servo silent longer than that, or one reporting a hardware error (input voltage, overheating, encoder, electrical shock, overload), makes the robot fault with torque off.</li>
 <li><b>No EEPROM writes, ever.</b> Only RAM registers (torque, profile, goal position) are touched.</li>
-<li><b>Latched hardware errors</b> are not cleared automatically: <code>hwtest.py reboot &lt;id&gt;</code> is used after a person has looked.</li>
+<li><b>Latched hardware errors:</b> a servo that was overloaded cuts its own torque, flashes red and stays locked until it restarts. <b>Clear fault</b> restarts it (torque stays off) for an overload or a supply voltage error. Overheating, encoder and electrical errors stay latched: look at the servo first, then switch the servo power off and on or use <code>hwtest.py reboot &lt;id&gt;</code>.</li>
+<li><b>Poses left by a script:</b> when a script has ended and a joint has to hold more than 50&nbsp;% load for 1.5 s, the robot sits down by itself (<code>hold_load_pct</code> in the <code>script</code> section). A servo that pushes that hard for long locks itself.</li>
 <li><b>Clean exit:</b> stopping the program (service stop, Ctrl-C, Shut down) first sits the robot down, then releases torque. A second Ctrl-C cuts torque immediately.</li>
 </ul>
 <table>
@@ -1022,6 +1023,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>0.7.1</td><td>A script no longer stops when a recording is running already.</td></tr>
 <tr><td>0.7.2</td><td>Line numbers in the script editor fixed; the log says when the IMU goes silent or comes back.</td></tr>
 <tr><td>0.7.3</td><td>Current and mAh are now estimated for the whole robot, fitted to a bench supply. Before, the servo load was shown as if it were a current, about four times too high, and the Pi and the servo electronics were missing. The Legs table shows load in %.</td></tr>
+<tr><td>0.7.4</td><td>Clear fault restarts an overloaded servo. A pose left by a script no longer holds a high load until a servo locks itself. E-STOP and the page stay quick when servos are silent. Switching the servo power off is recognized.</td></tr>
 <tr><td>Hardware, January 2027</td><td>Printed spider shell added to the <code>hardware</code> folder. New pictures of the whole robot, and exploded views that name every part and screw. The servo name is now written in full: XL430-W250-T. The program is unchanged.</td></tr>
 </table>
 <p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>

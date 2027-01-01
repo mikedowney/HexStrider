@@ -476,7 +476,7 @@ $("arm").onclick=()=>post({type:"arm"});
 // ---------------------------------------------------------------- state stream
 function connect(){
   es = new EventSource("/api/events");
-  es.onmessage = ev => { st = JSON.parse(ev.data); lastMsg = performance.now(); dirty = true; pushSample(); ui(); };
+  es.onmessage = ev => { if($("conn").className){ $("conn").textContent="connected"; $("conn").className=""; } st = JSON.parse(ev.data); lastMsg = performance.now(); dirty = true; pushSample(); ui(); };
   es.onerror = () => { $("conn").textContent="connection lost - robot stops by itself"; $("conn").className="bad"; };
   es.onopen = () => { $("conn").textContent="connected"; $("conn").className=""; };
 }
@@ -528,7 +528,7 @@ let tmpT=-1e9;
 $("tempo").oninput = e => { tmpT=performance.now(); $("tempoo").textContent=(+e.target.value).toFixed(2); post({type:"tempo",value:+e.target.value},true); };
 $("estop").onclick = () => post({type:"estop"});
 $("estop2").onclick = () => post({type:"estop"});
-$("clear").onclick = () => post({type:"clear"});
+$("clear").onclick = () => post({type:"clear"}).then(j=>{ if(j.ok&&j.message&&j.message.includes("restarted")) toast(j.message); });
 $("gait").onchange = e => post({type:"gait",name:e.target.value});
 let spdT=-1e9; const speedText=v=>{ $("speedo").textContent=v.toFixed(2)+(v>1.3?"*":""); };
 $("lowvb").onclick=async()=>{ const j=await post({type:"low_voltage_clear"}); if(j&&j.ok) toast("limit lifted: raise the speed when you want"); };

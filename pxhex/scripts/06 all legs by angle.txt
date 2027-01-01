@@ -1,5 +1,5 @@
 # Tries out a new pose for all six legs from sitting. ON THE STAND.
-# The robot holds the last position at the end. Press Sit or Stand to leave it.
+# ONLY on the stand: on the floor the back legs push the robot up and their servos can overload.
 
 sit
 leg all femur -40 tibia 40 over 1.5
@@ -10,3 +10,5 @@ together
   leg back femur 0 tibia 20 over 1
 end
 say "highest femur load, %", max(load(LF,femur), load(LM,femur), load(LB,femur), load(RF,femur), load(RM,femur), load(RB,femur))
+wait 3
+sit
