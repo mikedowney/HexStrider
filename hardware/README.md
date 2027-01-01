@@ -119,11 +119,29 @@ Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right
 | The two axes | at right angles to each other |
 | Inside width of each fork | 42.0 mm |
 | Outside width, depth, metal | 45.2 mm, 31.2 mm, 1.6 mm aluminum, about 11 g each |
-| Horn and idler holes | 4 x M2 on a 16 mm circle, one 8.2 mm hole in the middle |
+| Horn and idler holes | 8 x 2.1 mm on a 16 mm circle (4 are used), one 8.2 mm hole in the middle |
 | Servo with horn and idler | about 40 mm wide, not centered: 20.9 mm from the middle of the case to the face of the horn, 19.0 mm to the face of the idler |
 | Spacer ring at the idler | printed, 3 mm thick, 20.5 mm wide, 10.2 mm hole |
 
-**Option 1, the one to try first: one printed coxa** in place of both brackets, both shells and the rings.
+**Option 1, the smallest change: have the same bracket made.** A laser cutting and bending service can make it from 1.6 mm aluminum. Everything else on the robot stays as it is.
+
+![Flat sheet with holes and bend lines, and the bent bracket](leg_bracket.png)
+
+| File | What it is |
+|---|---|
+| [`leg_bracket.step`](leg_bracket.step) | the bent bracket in 3D. Best for a shop that works out the flat sheet itself |
+| [`leg_bracket_flat.dxf`](leg_bracket_flat.dxf) | the flat sheet in mm. Layers: CUT, BEND (center of each bend, do not cut), TAP_M2 |
+| [`leg_bracket_flat_no_lips.dxf`](leg_bracket_flat_no_lips.dxf) | the same without the two short lips |
+
+- Redrawn from the sizes in the CAD model of the robot, and within 0.6 mm of it everywhere (the difference is at the rounded corners). The original design is by Interbotix. **Nobody has made one from these files yet**, so order two and try them first.
+- The flat sheet is worked out for an inside bend radius of 1 mm and a K factor of 0.42. A shop with another radius or factor must change it. What counts is the bent part: 42.0 mm inside and 26.45 mm from the axis to the back.
+- All four folds go to the same side.
+- The lips stiffen the back. At 4 mm they are shorter than many shops can bend. The version without them is easier to make and weaker, and how much weaker was not checked.
+- The window in each arm is only 1.5 mm from the bend and may pull out of shape. If the shop objects, make it smaller on the side of the bend.
+- 5052 aluminum bends well. 6061-T6 can crack at a radius this small.
+- The 4 small holes are for M2 threads, which hold the printed shells.
+
+**Option 2: one printed coxa** in place of both brackets, both shells and the rings.
 
 - It can also be lighter. The parts that it replaces weigh about 67 g for each leg (brackets 23 g, shells 39 g, rings and screws 5 g, estimated). About 35 g looks possible, which is a guess and not a design.
 - Keep the 52.9 mm, and the software needs no change. Old and new legs can then be mixed.
@@ -133,7 +151,7 @@ Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right
 - Leave room for the servo cables and for a screwdriver at the horn and idler screws, and check that the femur still reaches its joint limits.
 - Test one leg on a stand before the robot walks on it, and have someone qualified check the design.
 
-**Option 2: the ROBOTIS hinge frame, FR11-H101K.** It is made for the XL430 and its set includes the idler, but it is not a drop-in part. It measures about 38 mm inside, 42 mm outside and 28.5 mm from the axis to the back (taken from the CAD model of a ROBOTIS arm, so check your own). That means:
+**Option 3: the ROBOTIS hinge frame, FR11-H101K.** It is made for the XL430 and its set includes the idler, but it is not a drop-in part. It measures about 38 mm inside, 42 mm outside and 28.5 mm from the axis to the back (taken from the CAD model of a ROBOTIS arm, so check your own). That means:
 
 - no spacer ring, because there is no room for it
 - new shells, because the printed ones fit the IL-F2

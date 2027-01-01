@@ -326,3 +326,4 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Docs**: new section 2.8 with the manuals, data sheets, drawings, CAD files and shops for the servos, idlers, U2D2, power board, feet, Pi, camera and IMU.
 - **Docs**: servo cables and the metal IL-F2 leg bracket in the parts list, and why the ROBOTIS FR11-H101K frame is not the same part.
 - **Notes for builders**: what to do if the metal leg brackets are no longer sold, with the sizes to keep, in `hardware/`. Ideas only, nothing of it is built.
+- **Leg bracket drawing**: STEP and DXF files of the metal leg bracket, to have it cut and bent. Not made or tested yet.
