@@ -109,7 +109,7 @@ The leg parts and their screw holes come from the CAD assembly of the robot, whi
 
 ## If you cannot get the metal leg brackets
 
-Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right angles. Together they make the coxa: one fork turns with the coxa servo, the other holds the femur servo. Two printed shells cover them and carry no load. The brackets were made for the older AX-12 servos and may disappear from the shops. **Nobody has built the replacements below.** They are notes for whoever needs them.
+Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right angles. Together they make the coxa: one fork turns with the coxa servo, the other holds the femur servo. Two printed shells cover them and carry no load. The brackets were made for the older AX-12 servos (full name: BIOLOID AX Compatible Metal F2 Bracket, SKU IL-F2). Trossen Robotics sold them for $4.95 in 2023. In January 2027 that page was gone and no other shop with stock was found. Do not order from interbotix.com: it looked like an abandoned copy of the old shop. **Nobody has built the replacements below.** They are notes for whoever needs them.
 
 **Sizes to keep** (from the CAD model of the robot; the 42 mm was also measured on the real part):
 
