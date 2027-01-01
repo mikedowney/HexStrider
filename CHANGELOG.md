@@ -291,4 +291,5 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 
 - **Shell**: a one-piece spider shell that clips on the top deck, as STL and 3MF, with print and fitting notes, in `hardware/`. Printed and fitted on the robot: 77 g.
 - **Pictures**: the whole robot with its legs and shell, in the README, `hardware/` and section 2.3 of the documentation. The picture of the open body stays. The layout drawing in section 2.1 shows the outline of the shell.
+- **Exploded views** of the body with its electronics and of one leg, naming every part and screw, with a screw list for the legs.
 - **Servo name** written in full: Dynamixel XL430-W250-T. The program itself is unchanged.

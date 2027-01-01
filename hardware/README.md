@@ -59,6 +59,27 @@ The posts have pilot holes: the screws cut their own thread in the plastic. Driv
 
 The heads of the lower servo screws sit in recesses 5.6 mm wide and 5 mm deep.
 
+## Exploded views
+
+Every part and fastener by name. Screws are orange. All six legs are the same.
+
+![Exploded view of the body: shell, electronics, decks, servos, battery and screws](exploded_body.png)
+
+![Exploded view of one leg: coxa, femur and tibia with their servos, brackets, shells and screws](exploded_leg.png)
+
+### Screws in one leg
+
+| Screw | In one leg | In six legs | Where |
+|---|---|---|---|
+| M2 x 5 | 24 | 144 | 8 at each joint: coxa bracket, femur bracket and femur plates to the servo horn and idler |
+| M2 | 4 | 24 | two halves of the coxa shell to the coxa bracket |
+| M2 with nuts | 4 | 24 | coxa bracket to femur bracket. Eight holes line up, four are drawn |
+| M2.5 | 4 | 24 | femur plates, through the knee spacers and spacer rings, to the femur servo |
+| M2.5 | 4 | 24 | two halves of the femur shell to the tail of the femur servo |
+| M2.5 | 4 | 24 | tibia, through the spacer rings, to the tibia servo |
+
+The leg parts and their screw holes come from the CAD assembly of the robot, which does not contain the screws. The screw sizes are worked out from the holes, so check size and length on your own parts. A screw that is too long can damage the servo.
+
 ## What fits where
 
 | Item | Size it was made for |

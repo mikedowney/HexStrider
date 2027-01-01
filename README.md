@@ -85,6 +85,8 @@ Under the shell, without the legs:
 
 [![The printed body, without legs and shell](hardware/assembly.png)](hardware/README.md)
 
+Every part and screw by name: exploded views of the [body](hardware/exploded_body.png) and of [one leg](hardware/exploded_leg.png).
+
 ## Getting it running on your own hardware
 
 **Read this first.** A walking robot with 18 servos can hurt itself, and you. Do each step in order, keep a hand near the power switch, and keep the robot on blocks (feet off the ground) until step 7. The limits in `config.json` are **measured on the author's robot**. They are not safe for yours until you redo step 5.
