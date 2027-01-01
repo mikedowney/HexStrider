@@ -103,6 +103,7 @@ The leg parts and their screw holes come from the CAD assembly of the robot, whi
 
 - **Camera ribbon (150 mm):** over the USB jacks, down through the slot in the top deck, a loose U-turn below the camera and up into its connector. The lens then faces forward and the picture is upright. Keep it low over the jacks so that it fits under the shell.
 - **Battery leads:** both plugs come out at the rear under the converter board. Cable ties through the slots behind the battery take the pull.
+- **Converter wires:** loop them back under the converter board and hold the loop with zip ties. Keep them off the solder tails under the board, with the insulating sheet in between.
 - **Servos:** bring the cables up through the openings first, seat the pads in all six servos, start all the screws, then tighten them evenly.
 
 ## Software settings
