@@ -107,6 +107,40 @@ The leg parts and their screw holes come from the CAD assembly of the robot, whi
 - **Under the converter board:** keep these wires off the solder tails, with the insulating sheet in between.
 - **Servos:** bring the cables up through the openings first, seat the pads in all six servos, start all the screws, then tighten them evenly.
 
+## If you cannot get the metal leg brackets
+
+Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right angles. Together they make the coxa: one fork turns with the coxa servo, the other holds the femur servo. Two printed shells cover them and carry no load. The brackets were made for the older AX-12 servos and may disappear from the shops. **Nobody has built the replacements below.** They are notes for whoever needs them.
+
+**Sizes to keep** (from the CAD model of the robot; the 42 mm was also measured on the real part):
+
+| What | Size |
+|---|---|
+| Distance from the coxa axis to the femur axis | 52.9 mm, `coxa_mm` in `config.json`. Each bracket gives half of it, 26.45 mm from its axis to its back |
+| The two axes | at right angles to each other |
+| Inside width of each fork | 42.0 mm |
+| Outside width, depth, metal | 45.2 mm, 31.2 mm, 1.6 mm aluminum, about 11 g each |
+| Horn and idler holes | 4 x M2 on a 16 mm circle, one 8.2 mm hole in the middle |
+| Servo with horn and idler | about 40 mm wide, not centered: 20.9 mm from the middle of the case to the face of the horn, 19.0 mm to the face of the idler |
+| Spacer ring at the idler | printed, 3 mm thick, 20.5 mm wide, 10.2 mm hole |
+
+**Option 1, the one to try first: one printed coxa** in place of both brackets, both shells and the rings.
+
+- It can also be lighter. The parts that it replaces weigh about 67 g for each leg (brackets 23 g, shells 39 g, rings and screws 5 g, estimated). About 35 g looks possible, which is a guess and not a design.
+- Keep the 52.9 mm, and the software needs no change. Old and new legs can then be mixed.
+- Make the idler side 3 mm thicker on the inside, and the ring is not needed.
+- The two forks stand at right angles, so one of them always prints in its weak direction, across the layers. Use thick roots with large radii, or split the part into two halves that lock into each other and are screwed together.
+- It carries the whole leg and the full torque of the servo, 1.5 N·m at 12 V. If it breaks, that corner of the robot drops. PLA also creeps under a steady load, so consider PETG or a fiber-filled filament.
+- Leave room for the servo cables and for a screwdriver at the horn and idler screws, and check that the femur still reaches its joint limits.
+- Test one leg on a stand before the robot walks on it, and have someone qualified check the design.
+
+**Option 2: the ROBOTIS hinge frame, FR11-H101K.** It is made for the XL430 and its set includes the idler, but it is not a drop-in part. It measures about 38 mm inside, 42 mm outside and 28.5 mm from the axis to the back (taken from the CAD model of a ROBOTIS arm, so check your own). That means:
+
+- no spacer ring, because there is no room for it
+- new shells, because the printed ones fit the IL-F2
+- a coxa of about 57 mm: set `coxa_mm` to the distance that you measure, then check the joint limits and the clearances between the legs again
+- new holes or a printed plate where the two brackets meet, because the hole patterns have not been compared
+- a much higher price: $31.40 for each set in January 2027, and it was sold out
+
 ## Software settings
 
 `config.json` is set for these parts since version 0.6.1. With the original two bottom plates, change them back:

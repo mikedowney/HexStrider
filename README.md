@@ -101,7 +101,7 @@ At rest, two thirds of the current goes to the electronics of the servos, even w
 
 [![The whole robot with its legs and shell](hardware/robot.png)](hardware/README.md)
 
-The top deck, bottom tray, camera bracket and the clip-on spider shell are in [`hardware/`](hardware/README.md) as STL and 3MF, with print settings, a screw list and assembly notes. All print in PLA. Only the shell needs supports. The legs are not included.
+The top deck, bottom tray, camera bracket and the clip-on spider shell are in [`hardware/`](hardware/README.md) as STL and 3MF, with print settings, a screw list and assembly notes. All print in PLA. Only the shell needs supports. The legs are not included. They also need two metal brackets each that may be hard to find one day: [notes on replacing them](hardware/README.md#if-you-cannot-get-the-metal-leg-brackets).
 
 Under the shell, without the legs:
 
