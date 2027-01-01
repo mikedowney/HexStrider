@@ -62,7 +62,7 @@ The documentation page covers all of this in depth, with equations and a worked 
 | Part | What the author uses |
 |---|---|
 | Robot | PhantomX Hexapod MK-IV (Interbotix, now discontinued) with custom printed legs. Six legs, three joints each: coxa, femur, tibia |
-| Servos | 18 × Dynamixel XL430-W250-T (model number 1060), IDs 1-18 |
+| Servos | 18 × Dynamixel XL430-W250-T (model number 1060), IDs 1-18, each with an HN11-I101 idler set (sold separately) |
 | Servo adapter | ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014) |
 | Computer | Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie), Python 3.13 |
 | Body | Printed top deck, bottom tray, camera bracket and spider shell: files, screws and notes in [`hardware/`](hardware/README.md) |

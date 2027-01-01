@@ -79,7 +79,9 @@ Every part and fastener by name. Screws are orange. All six legs are the same.
 | M2.5 | 4 | 24 | two halves of the femur shell to the tail of the femur servo |
 | M2.5 | 4 | 24 | tibia, through the servo mount rings, to the tibia servo |
 
-A printed 3 mm spacer ring (20.5 mm wide, 10.2 mm hole) sits between each metal bracket and the servo on the idler side only. On the horn side the bracket lies directly on the horn.
+Every servo needs one **idler set, ROBOTIS HN11-I101** (18 in all), on the side opposite the driven horn. It is sold separately: an XL430-W250-T comes only with the horn. It has its own small screw, which is not in the table.
+
+A printed 3 mm spacer ring (20.5 mm wide, 10.2 mm hole) sits between each metal bracket and the idler. On the horn side the bracket lies directly on the horn.
 
 The leg parts and their screw holes come from the CAD assembly of the robot, which does not contain the screws. The screw sizes are worked out from the holes, so check size and length on your own parts. A screw that is too long can damage the servo.
 
