@@ -62,16 +62,16 @@ The documentation page covers all of this in depth, with equations and a worked 
 | Part | What the author uses |
 |---|---|
 | Robot | PhantomX Hexapod MK-IV (Interbotix, now discontinued) with custom printed legs. Six legs, three joints each: coxa, femur, tibia |
-| Servos | 18 × Dynamixel XL430-W250-T (model number 1060), IDs 1-18, each with an HN11-I101 idler set (sold separately) |
-| Servo adapter | ROBOTIS U2D2 (FTDI FT232H, USB id 0403:6014) |
+| Servos | 18 × [Dynamixel XL430-W250-T](https://docs.robotis.com/docs/dxl/model_reference/x_series/xl_series/xl430-w250/) (model number 1060), IDs 1-18, each with an HN11-I101 idler set (sold separately) |
+| Servo adapter | [ROBOTIS U2D2](https://docs.robotis.com/docs/parts/interface/u2d2) (FTDI FT232H, USB id 0403:6014) |
 | Computer | Raspberry Pi 4, Raspberry Pi OS Lite 64-bit (Debian 13 Trixie), Python 3.13 |
 | Body | Printed top deck, bottom tray, camera bracket and spider shell: files, screws and notes in [`hardware/`](hardware/README.md) |
 | Power | 3S LiPo (2200 mAh in the config) for the servos, and a 5 V, 3 A converter (SunFounder DC-DC Module, 6.5 to 28 V in) on the same battery for the Pi, wired to its header pins |
-| Camera | Raspberry Pi Camera Module 3 Wide NoIR, SC0875 (optional). For normal daytime colors order the Wide version, SC0874 |
-| IMU | Adafruit BNO085 breakout, 4754 (optional), in UART-RVC mode |
+| Camera | [Raspberry Pi Camera Module 3](https://www.raspberrypi.com/products/camera-module-3/) Wide NoIR, SC0875 (optional). For normal daytime colors order the Wide version, SC0874 |
+| IMU | [Adafruit BNO085 breakout, 4754](https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085) (optional), in UART-RVC mode |
 | Controller | PS4 pad over Bluetooth (optional), or any browser |
 
-Limits, where to buy and alternatives for the converter, camera and IMU are in [section 2.7 of the documentation](https://mikedowney.github.io/HexStrider/pxhex/web/docs.html#parts).
+Limits, where to buy and alternatives for the converter, camera and IMU are in [section 2.7 of the documentation](https://mikedowney.github.io/HexStrider/pxhex/web/docs.html#parts). Manuals, data sheets, drawings, CAD files and shops for every part are in [section 2.8](https://mikedowney.github.io/HexStrider/pxhex/web/docs.html#links).
 
 Tested on a Raspberry Pi 4 with Raspberry Pi OS Lite (Trixie), and before that with Ubuntu 20.04. Any Linux computer with a USB port should work in principle. The controller needs only Python 3.7 or newer and no packages.
 

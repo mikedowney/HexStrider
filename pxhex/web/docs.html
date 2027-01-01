@@ -67,6 +67,7 @@ svg text{font-family:system-ui,sans-serif}
   <a class="sub" href="#compute">Computer, bus, power</a>
   <a class="sub" href="#wiring">Pi, camera and IMU wiring</a>
   <a class="sub" href="#parts">Parts and alternatives</a>
+  <a class="sub" href="#links">Data sheets, drawings, shops</a>
   <a href="#frames">3 Coordinate frames</a>
   <a href="#ik">4 Leg kinematics (FK and IK)</a>
   <a class="sub" href="#fk">Forward kinematics</a>
@@ -272,7 +273,7 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td>M2.5</td><td class="n">4</td><td class="n">24</td><td>two halves of the femur shell to the tail of the femur servo</td></tr>
 <tr><td>M2.5</td><td class="n">4</td><td class="n">24</td><td>tibia, through the servo mount rings, to the tibia servo</td></tr>
 </table>
-<p>Every servo needs one <b>idler set, ROBOTIS HN11-I101</b> (18 in all), on the side opposite the driven horn. It is sold separately: an XL430-W250-T comes only with the horn. It has its own small screw, which is not in the table.</p>
+<p>Every servo needs one <b>idler set, ROBOTIS HN11-I101</b> (18 in all), on the side opposite the driven horn. It is sold separately: an XL430-W250-T comes only with the horn. It has its own small screw, which is not in the table. CAD files and shops are in <a href="#links">section 2.8</a>.</p>
 <p>A printed 3 mm spacer ring (20.5 mm wide, 10.2 mm hole) sits between each metal bracket and the idler. On the horn side the bracket lies directly on the horn.</p>
 <p>The leg parts and their screw holes come from the CAD assembly of the robot, which does not contain the screws. The screw sizes are worked out from the holes, so check size and length on your own parts. A screw that is too long can damage the servo. The screws of the body are listed in the <a href="https://github.com/mikedowney/HexStrider/tree/main/hardware#screws"><code>hardware</code> folder</a>.</p>
 <p><b>Heights with these parts.</b> The software measures height at the hip plane, half way up the coxa servos. Everything else follows from it:</p>
@@ -290,7 +291,7 @@ svg text{font-family:system-ui,sans-serif}
 
 <h3 id="servos">2.4 Servos and wiring</h3>
 <ul>
-<li><b>18 &times; Dynamixel XL430-W250-T</b> (model number 1060), all in position control mode, daisy-chained on one half-duplex TTL bus, protocol 2.0, <b>1 000 000 baud</b>. IDs 1 - 18 as in the table above.</li>
+<li><b>18 &times; Dynamixel XL430-W250-T</b> (model number 1060), all in position control mode, daisy-chained on one half-duplex TTL bus, protocol 2.0, <b>1 000 000 baud</b>. IDs 1 - 18 as in the table above. Manual, CAD files and shops: <a href="#links">section 2.8</a>.</li>
 <li><b>Resolution:</b> 4096 ticks per revolution (0.088&deg;). Joint angle zero is the servo centre, 2048 ticks. <span class="m">ticks = 2048 + angle &middot; 4096 / 2&pi;</span>.</li>
 <li><b>Direction:</b> the femur and tibia servos run with the Drive Mode reverse bit set (as left by the old Interbotix configuration), so that a positive angle tilts the segment down. The coxa servos are not reversed. The driver does not change this; at start-up it verifies that every servo's model, operating mode, Drive Mode and Homing Offset (must be 0) match what the angle conversion assumes, and refuses to start otherwise.</li>
 <li><b>Velocity limit register:</b> 200, about 275 degrees per second; software additionally limits commanded speed to 250 deg/s on hardware.</li>
@@ -487,6 +488,28 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td>BNO055, MPU-6050, ICM-20948 and others</td><td>-</td><td>They speak a different language. <code>pxhex/imu.py</code> would have to be rewritten.</td></tr>
 </table>
 <p>The robot walks without a camera or an IMU. The page then simply shows no picture or no angles.</p>
+
+<h3 id="links">2.8 Data sheets, drawings and shops</h3>
+<p>The makers' own pages for the parts on this robot. Prices and stock were seen on 2027-01-01 and change often.</p>
+<table>
+<tr><th>Part</th><th>Manual and data</th><th>Drawings and CAD</th><th>Where to buy</th></tr>
+<tr><td><b>Servo</b>, Dynamixel XL430-W250-T, SKU 902-0135-000</td><td><a href="https://docs.robotis.com/docs/dxl/model_reference/x_series/xl_series/xl430-w250/" target="_blank" rel="noopener">manual and control table</a>, <a href="https://docs.robotis.com/docs/dxl/protocol/protocol2" target="_blank" rel="noopener">protocol 2.0</a>, <a href="https://docs.robotis.com/docs/dxl/cable_compatibility" target="_blank" rel="noopener">cables</a></td><td>new version, with horn and idler: <a href="https://www.robotis.com/service/download.php?no=773" target="_blank" rel="noopener">STEP</a>, <a href="https://www.robotis.com/service/download.php?no=772" target="_blank" rel="noopener">PDF</a>, <a href="https://www.robotis.com/service/download.php?no=771" target="_blank" rel="noopener">DWG</a>; <a href="https://www.robotis.com/service/download.php?no=2134" target="_blank" rel="noopener">moments of inertia</a>; all in the <a href="https://en.robotis.com/service/downloadpage.php?ca_id=7010" target="_blank" rel="noopener">download center</a></td><td><a href="https://www.robotis.us/dynamixel-xl430-w250-t/" target="_blank" rel="noopener">ROBOTIS US</a>, $27.50, sold out; <a href="https://ca.robotshop.com/products/robotis-dynamixel-xl430-w250-t-smart-servo-actuator" target="_blank" rel="noopener">RobotShop Canada</a>; <a href="https://www.generationrobots.com/en/402823-dynamixel-xl430-w250-t-servomotor.html" target="_blank" rel="noopener">Generation Robots (EU)</a></td></tr>
+<tr><td><b>Idler set</b>, HN11-I101, SKU 903-0265-000, one for each servo</td><td>assembly pictures in the <a href="https://docs.robotis.com/docs/dxl/model_reference/x_series/xl_series/xl430-w250/#idler-horn-assembly" target="_blank" rel="noopener">servo manual</a></td><td>in the servo files above</td><td><a href="https://www.robotis.us/hn11-i101-set/" target="_blank" rel="noopener">ROBOTIS US</a>, $8.05, sold out; <a href="https://ca.robotshop.com/products/robotis-idler-horn-set-hn11-i101-dynamixel-xl-430-series" target="_blank" rel="noopener">RobotShop Canada</a></td></tr>
+<tr><td><b>USB adapter</b>, ROBOTIS U2D2, SKU 902-0132-000</td><td><a href="https://docs.robotis.com/docs/parts/interface/u2d2" target="_blank" rel="noopener">manual</a>; <a href="https://docs.robotis.com/docs/software/dynamixel_wizard_2_0/introduction" target="_blank" rel="noopener">Dynamixel Wizard 2.0</a> to set up the servos</td><td>none in the manual</td><td><a href="https://www.robotis.us/u2d2/" target="_blank" rel="noopener">ROBOTIS US</a>, $36.92, sold out</td></tr>
+<tr><td><b>Power board</b>, ROBOTIS U2D2 Power Hub Board</td><td><a href="https://docs.robotis.com/docs/parts/interface/u2d2_power_hub" target="_blank" rel="noopener">manual</a> (3.5 to 24 V, 10 A at most)</td><td>none in the manual</td><td><a href="https://www.robotis.us/u2d2-power-hub-board-set/" target="_blank" rel="noopener">ROBOTIS US</a></td></tr>
+<tr><td><b>Rubber foot</b>, McMaster-Carr 9377K77</td><td>M6 &times; 1 mm stud, 18 mm long; rubber 20 mm wide and 24 mm high, hardness 50A. 11 g each (weighed).</td><td>see the product page</td><td><a href="https://www.mcmaster.com/9377K77" target="_blank" rel="noopener">McMaster-Carr</a></td></tr>
+<tr><td><b>Computer</b>, Raspberry Pi 4 Model B</td><td><a href="https://www.raspberrypi.com/documentation/" target="_blank" rel="noopener">documentation</a>; data sheet on the <a href="https://pip.raspberrypi.com/categories/545" target="_blank" rel="noopener">product information page</a></td><td>mechanical drawing on the same page</td><td><a href="https://www.raspberrypi.com/products/raspberry-pi-4-model-b/" target="_blank" rel="noopener">Raspberry Pi resellers</a></td></tr>
+<tr><td><b>Camera</b>, Camera Module 3 Wide NoIR, SC0875 (SC0874 for normal colors)</td><td><a href="https://pip.raspberrypi.com/categories/786-raspberry-pi-camera-module-3" target="_blank" rel="noopener">product brief</a>; <a href="https://www.raspberrypi.com/documentation/accessories/camera.html" target="_blank" rel="noopener">camera documentation</a></td><td><a href="https://pip-assets.raspberrypi.com/categories/1207-design-files/documents/RP-008155-DS-1-camera-module-3-wide-mechanical-drawing.pdf" target="_blank" rel="noopener">drawing of the Wide version</a>, <a href="https://pip-assets.raspberrypi.com/categories/1207-design-files/documents/RP-008154-DS-1-camera-module-3-step.zip" target="_blank" rel="noopener">STEP</a>, <a href="https://pip-assets.raspberrypi.com/categories/1207-design-files/documents/RP-008969-SD-3-Raspberry%20Pi%20Camera%20Module%203%20Reference%20Schematic.pdf" target="_blank" rel="noopener">schematic</a></td><td>see <a href="#parts">section 2.7</a></td></tr>
+<tr><td><b>IMU</b>, Adafruit BNO085 breakout, 4754</td><td><a href="https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085" target="_blank" rel="noopener">Adafruit guide</a>, <a href="https://learn.adafruit.com/adafruit-9-dof-orientation-imu-fusion-breakout-bno085/uart-rvc-for-python-circuitpython" target="_blank" rel="noopener">UART-RVC page</a> (the mode used here), <a href="https://www.ceva-ip.com/wp-content/uploads/BNO080_085-Datasheet.pdf" target="_blank" rel="noopener">chip data sheet (PDF)</a></td><td><a href="https://github.com/adafruit/Adafruit_CAD_Parts/tree/main/4754%20BNO085%20STEMMA%20QT" target="_blank" rel="noopener">3D model</a>, <a href="https://github.com/adafruit/Adafruit-BNO08x-PCB" target="_blank" rel="noopener">board files and schematic</a></td><td>see <a href="#parts">section 2.7</a></td></tr>
+<tr><td><b>5 V converter</b>, SunFounder "DC-DC Module"</td><td>none found</td><td>none found; measured size in <a href="#parts">section 2.7</a></td><td>no listing found; alternatives in <a href="#parts">section 2.7</a></td></tr>
+</table>
+<p><b>Servo data in short</b> (from the ROBOTIS manual):</p>
+<table>
+<tr><th>Supply</th><td>6.5 to 12.0 V, 11.1 V recommended. A 3S battery straight from the charger has 12.6 V, a little above that range.</td></tr>
+<tr><th>Stall torque</th><td>1.4 N&middot;m at 11.1 V, 1.5 N&middot;m at 12.0 V</td></tr>
+<tr><th>Standby current</th><td>52 mA. Measured on this robot: about 44 mA for each servo (<a href="#power-draw">section 2.4</a>).</td></tr>
+<tr><th>Size, gear ratio</th><td>28.5 &times; 46.5 &times; 34 mm, 57 g, 258.5 : 1</td></tr>
+</table>
 
 <!-- ======================================================== 3 -->
 <h2 id="frames">3 Coordinate frames</h2>

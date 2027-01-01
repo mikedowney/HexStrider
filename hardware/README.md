@@ -79,7 +79,7 @@ Every part and fastener by name. Screws are orange. All six legs are the same.
 | M2.5 | 4 | 24 | two halves of the femur shell to the tail of the femur servo |
 | M2.5 | 4 | 24 | tibia, through the servo mount rings, to the tibia servo |
 
-Every servo needs one **idler set, ROBOTIS HN11-I101** (18 in all), on the side opposite the driven horn. It is sold separately: an XL430-W250-T comes only with the horn. It has its own small screw, which is not in the table.
+Every servo needs one **idler set, ROBOTIS HN11-I101** (18 in all), on the side opposite the driven horn. It is sold separately: an XL430-W250-T comes only with the horn. It has its own small screw, which is not in the table. Manuals, CAD files and shops for the servos and the other parts are in [section 2.8 of the documentation](https://mikedowney.github.io/HexStrider/pxhex/web/docs.html#links).
 
 A printed 3 mm spacer ring (20.5 mm wide, 10.2 mm hole) sits between each metal bracket and the idler. On the horn side the bracket lies directly on the horn.
 
