@@ -75,6 +75,28 @@ Limits, where to buy and alternatives for the converter, camera and IMU are in [
 
 Tested on a Raspberry Pi 4 with Raspberry Pi OS Lite (Trixie), and before that with Ubuntu 20.04. Any Linux computer with a USB port should work in principle. The controller needs only Python 3.7 or newer and no packages.
 
+### Current draw
+
+Measured on the author's robot with a bench supply at 12.2 V.
+
+| Part | Current |
+|---|---|
+| Raspberry Pi 4 on Wi-Fi, IMU and converter losses | 0.31 A |
+| Camera running | 0.08 A |
+| Bluetooth pad connected | 0.03 A |
+| Electronics of the 18 servos, torque off | 0.79 A |
+| Holding the service pose | 0.25 A |
+| Walking on the stand, average | 1.6 A |
+
+| Whole robot | Current | 2200 mAh lasts at most |
+|---|---|---|
+| Servo switch off, camera on | 0.39 A | 5.6 h |
+| Torque off, camera on | 1.18 A | 1.9 h |
+| Service pose | 1.43 A | 1.5 h |
+| Walking on the stand | 2.79 A | 47 min |
+
+At rest, two thirds of the current goes to the electronics of the servos, even with their torque off. The switch on the power hub board turns them off. Details are in [section 2.4 of the documentation](https://mikedowney.github.io/HexStrider/pxhex/web/docs.html#power-draw).
+
 ## Printed parts
 
 [![The whole robot with its legs and shell](hardware/robot.png)](hardware/README.md)

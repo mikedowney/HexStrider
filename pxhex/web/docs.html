@@ -299,7 +299,10 @@ svg text{font-family:system-ui,sans-serif}
 </ul>
 
 <h4 id="power-model">Estimated current and mAh</h4>
-<div class="eq">total current = idle_a + camera_a (camera on) + gamepad_a (Bluetooth pad connected) + amps_per_load &middot; &Sigma; |load|</div>
+<div class="eq">total current = idle_a
+              + camera_a                    (camera on)
+              + gamepad_a                   (Bluetooth pad connected)
+              + amps_per_load &middot; &Sigma; |load|</div>
 <p>The sum runs over the 18 servos, with 1.0 for one servo at full drive. The constants are in the <code>power</code> section of <code>config.json</code>. They come from a bench supply at about 12 V:</p>
 <table>
 <tr><th>Situation</th><th class="n">Measured</th><th class="n">Model</th></tr>
@@ -309,7 +312,31 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td>Service pose, camera on</td><td class="n">1.43 A</td><td class="n">1.43 A</td></tr>
 <tr><td>Walking on the stand, camera on, average of 10 s</td><td class="n">2.79 A</td><td class="n">2.82 A</td></tr>
 </table>
-<p>The idle part is large because it includes the electronics of the 18 servos, which draw current even with the torque off. The model follows each tick, so its peaks are higher than those of a supply's display (3.3 A against 3.2 A), and its dips are lower. Expect about &plusmn;10&nbsp;% while moving. Walking on the floor, where the legs carry the weight, has not been compared yet. The mAh counter adds this up while the program runs. Hold the mouse over it to see the always-on part and the servo part. <b>To check it:</b> press <b>reset</b> with a full battery, use the robot, charge the battery again and compare the mAh that the charger put back with the counter.</p>
+<p>The idle part is large because it includes the electronics of the 18 servos (0.79 A), see <a href="#power-draw">the breakdown</a>. The model follows each tick, so its peaks are higher than those of a supply's display (3.3 A against 3.2 A), and its dips are lower. Expect about &plusmn;10&nbsp;% while moving. Walking on the floor, where the legs carry the weight, has not been compared yet. The mAh counter adds this up while the program runs. Hold the mouse over it to see the always-on part and the servo part. <b>To check it:</b> press <b>reset</b> with a full battery, use the robot, charge the battery again and compare the mAh that the charger put back with the counter.</p>
+
+<h4 id="power-draw">Where the current goes</h4>
+<p>Measured on the author's robot with a bench supply at 12.2 V (2027-01-01). The display of the supply was read, so take the small values as rounded.</p>
+<table>
+<tr><th>Part</th><th class="n">Current</th><th class="n">Power</th><th>From</th></tr>
+<tr><td>Raspberry Pi 4 on Wi-Fi, IMU and converter losses</td><td class="n">0.31 A</td><td class="n">3.8 W</td><td>total with the servo switch off, minus the camera</td></tr>
+<tr><td>Camera running</td><td class="n">0.08 A</td><td class="n">1.0 W</td><td>supply reading with the camera on and off</td></tr>
+<tr><td>Bluetooth pad connected</td><td class="n">0.03 A</td><td class="n">0.4 W</td><td>supply reading</td></tr>
+<tr><td>Electronics of the 18 servos, torque off</td><td class="n">0.79 A</td><td class="n">9.6 W</td><td>switch on the power hub board on and off: about 44 mA for each servo</td></tr>
+<tr><td>Holding the service pose</td><td class="n">0.25 A</td><td class="n">3.1 W</td><td>on top of the lines above</td></tr>
+<tr><td>Walking on the stand, average</td><td class="n">1.6 A</td><td class="n">20 W</td><td>on top of the lines above</td></tr>
+</table>
+<table>
+<tr><th>Whole robot</th><th class="n">Current</th><th class="n">Power</th><th class="n">2200 mAh lasts at most</th></tr>
+<tr><td>Servo switch off, camera on</td><td class="n">0.39 A</td><td class="n">4.8 W</td><td class="n">5.6 h</td></tr>
+<tr><td>Torque off, camera on</td><td class="n">1.18 A</td><td class="n">14.4 W</td><td class="n">1.9 h</td></tr>
+<tr><td>Service pose</td><td class="n">1.43 A</td><td class="n">17.4 W</td><td class="n">1.5 h</td></tr>
+<tr><td>Walking on the stand</td><td class="n">2.79 A</td><td class="n">34 W</td><td class="n">47 min</td></tr>
+</table>
+<p>The times are the capacity divided by the current. Real ones are shorter: a LiPo should not be emptied completely.</p>
+<ul>
+<li><b>At rest, two thirds of the current goes to the servo electronics.</b> They draw it whenever they have power, also in Curl and sleep, which only switches the torque off. To leave the robot parked with the page or the camera running, use <b>Curl and sleep</b> and then the switch on the power hub board.</li>
+<li><b>With that switch off</b> the program cannot reach the servos and goes to FAULT. The voltage comes from the servos, so the page keeps showing the last value it got. That can be too low, for example 10.5 V, because the last reading falls in the moment when the voltage collapses. The mAh counter stands still. After switching back on, clear the fault or restart the program.</li>
+</ul>
 
 <h3 id="compute">2.5 Computer, bus and power</h3>
 <table>
@@ -345,7 +372,7 @@ svg text{font-family:system-ui,sans-serif}
 <li><b>Two wires each way</b> share the current and halve the voltage lost in the wiring. Keep them short, and use connectors that grip.</li>
 <li><b>One supply at a time.</b> Never plug in USB-C while the header is powered: the two supplies would be tied together. For bench work on a USB-C charger, disconnect the four wires.</li>
 <li><b>Voltage:</b> aim for 5.0 to 5.2 V at the Pi while it is working. The Pi reports under-voltage at about 4.6 V.</li>
-<li><b>Current:</b> on this robot the Pi drew about 4 W (0.8 A) running and up to 7 W (1.4 A) while booting, measured before the camera and the IMU were added. A 3 A converter leaves room for them, but not for power-hungry USB devices.</li>
+<li><b>Current:</b> on this robot the Pi drew about 4 W (0.8 A) running and up to 7 W (1.4 A) while booting, measured at the 5 V side before the camera and the IMU were added. The draw from the battery is in <a href="#power-draw">section 2.4</a>. A 3 A converter leaves room for them, but not for power-hungry USB devices.</li>
 <li><b>Input:</b> the converter needs at least 6.5 V. A 3S battery stays far above that. A current-limited bench supply does not when all the legs move.</li>
 </ul>
 <figure><svg viewBox="0 0 560 400" width="560" role="img" aria-label="which pins of the Pi header are used">

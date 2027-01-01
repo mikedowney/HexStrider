@@ -294,6 +294,7 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **mAh counter** counts the always-on part too, and shows the split when you hold the mouse over it. Reset writes the old count to the log. A count from before 0.7.3 is dropped.
 - **Legs tab** shows the load of each servo in %. New script word `load(RF, femur)`, in %. `ma(...)` still works and keeps the old scale (26.9 = 1 %).
 - Checked on the robot (2027-01-01) against the display of a bench supply at 12.2 V, walking on the stand for 10 s: 2.79 A on the supply, 2.82 A from the model. Walking on the floor has not been compared yet.
+- **Docs**: a breakdown of the current by part. At rest, 0.79 A of the 1.18 A goes to the electronics of the 18 servos.
 - The current warning is now at 5 A total. Balancing, stand detection and blocked-leg protection are unchanged.
 
 ## Hardware, January 2027 - printed shell
