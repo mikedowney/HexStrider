@@ -324,3 +324,4 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Exploded views** of the body with its electronics and of one leg, naming every part and screw, with a screw list for the legs.
 - **Servo name** written in full: Dynamixel XL430-W250-T. The program itself is unchanged.
 - **Docs**: new section 2.8 with the manuals, data sheets, drawings, CAD files and shops for the servos, idlers, U2D2, power board, feet, Pi, camera and IMU.
+- **Docs**: servo cables and the metal IL-F2 leg bracket in the parts list, and why the ROBOTIS FR11-H101K frame is not the same part.
