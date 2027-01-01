@@ -71,12 +71,15 @@ Every part and fastener by name. Screws are orange. All six legs are the same.
 
 | Screw | In one leg | In six legs | Where |
 |---|---|---|---|
-| M2 x 5 | 24 | 144 | 8 at each joint: coxa bracket, femur bracket and femur plates to the servo horn and idler |
+| M2 | 16 | 96 | straight into a servo horn or idler: coxa bracket and femur bracket on the horn side, femur plates on both sides |
+| M2, longer | 8 | 48 | coxa bracket and femur bracket on the idler side, through the 3 mm spacer ring |
 | M2 | 4 | 24 | two halves of the coxa shell to the coxa bracket |
-| M2 with nuts | 4 | 24 | coxa bracket to femur bracket. Eight holes line up, four are drawn |
-| M2.5 | 4 | 24 | femur plates, through the knee spacers and spacer rings, to the femur servo |
+| M2 with nuts | 2 | 12 | coxa bracket to femur bracket. Two are drawn, the number is not confirmed |
+| M2.5 | 4 | 24 | femur plates, through the knee spacers and servo mount rings, to the femur servo |
 | M2.5 | 4 | 24 | two halves of the femur shell to the tail of the femur servo |
-| M2.5 | 4 | 24 | tibia, through the spacer rings, to the tibia servo |
+| M2.5 | 4 | 24 | tibia, through the servo mount rings, to the tibia servo |
+
+A printed 3 mm spacer ring (20.5 mm wide, 10.2 mm hole) sits between each metal bracket and the servo on the idler side only. On the horn side the bracket lies directly on the horn.
 
 The leg parts and their screw holes come from the CAD assembly of the robot, which does not contain the screws. The screw sizes are worked out from the holes, so check size and length on your own parts. A screw that is too long can damage the servo.
 
