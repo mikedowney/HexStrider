@@ -175,7 +175,7 @@ html.phone #tabs button[data-tab="7"]{order:-1}
 .pose button{min-height:46px;font-size:15px;line-height:1.2;padding-left:4px;padding-right:4px}
 .dances{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 8px}
 .dances button{min-height:46px;font-size:14px;padding:0 2px}
-.dances button.now{opacity:1;border-color:var(--ok);color:var(--ok)}
+#terr.now,.dances button.now{opacity:1;border-color:var(--ok);color:var(--ok)}
 .dtempo{margin:0 0 6px} .dnote{font-size:12px;line-height:1.4;color:var(--dim);margin:0 0 12px}
 /* Scripts tab */
 #tp10.on{display:flex;flex-direction:column;gap:7px}
@@ -314,6 +314,9 @@ html.pl #tabs button{flex:1 0 auto;padding:4px 10px;min-height:34px}
       <label class="s">pitch<input type="range" id="pitch" min="-15" max="15" step="0.5" value="0"><output id="pitcho"></output></label>
       <label class="s">yaw<input type="range" id="yaw" min="-20" max="20" step="0.5" value="0"><output id="yawo"></output></label>
       <div class="row" style="margin-top:6px"><button id="level">Reset body pose</button> <button id="atrim" title="Lift each leg and lower it slowly until its femur takes load, then trim the foot heights so all six press equally">Auto-trim feet</button> <button id="atclr">Clear trims</button> <button id="b_hud3d" title="Show or hide the walking robot in the corner of the camera picture"></button></div>
+      <div class="row" style="margin-top:6px"><button id="terr" title="For rugs, thresholds and bumpy ground: slow short tripod steps, feet lifted higher, every foot feels for the floor, all six share the load after each step">Uneven terrain: off</button>
+        <label class="s" id="terrc" style="flex:1;display:none;grid-template-columns:48px 1fr 46px" title="How far the feet are lifted clear of the floor">foot lift<input type="range" id="terrv" min="20" max="40" step="1" value="30"><output id="terro"></output></label></div>
+      <div id="terrl" style="font-size:11px;color:var(--dim);margin-top:4px"></div>
       <div id="atline" style="font-size:11px;color:var(--dim);margin-top:4px"></div>
       <div id="slot3d"></div>
       <div id="slottop"></div>
@@ -541,6 +544,8 @@ function sendPose(){
 }
 ["height","roll","pitch","yaw"].forEach(k=>{ $(k).oninput=()=>{ $(k+"o").textContent=$(k).value+(k==="height"?" mm":"\u00b0"); sendPose(); }; $(k+"o").textContent=$(k).value+(k==="height"?" mm":"\u00b0"); });
 $("atrim").onclick = () => post({type:"autotrim"});
+let terT=0, terOn=false; $("terr").onclick = () => post({type:"terrain",on:!terOn});
+$("terrv").oninput = () => { terT=performance.now(); $("terro").textContent=$("terrv").value+" mm"; post({type:"terrain",clearance:+$("terrv").value}); };
 $("atclr").onclick = () => post({type:"trim_clear"});
 $("shut").onclick = async () => {
   if(!confirm("Shut down?\n\nThe robot sits down, servo power is cut, the program exits and the Pi powers off. Wait for the Pi's green LED to stop flashing before pulling the power.")) return;
@@ -957,6 +962,11 @@ function ui(){
     ["height","roll","pitch","yaw","level"].forEach(k=>{ if(at) $(k).disabled=true; });
     $("atrim").disabled=!(st.state==="STANDING")||!!at||st.settling||!!st.show; $("atclr").disabled=!!at||!any;
     $("atline").textContent=at?("auto-trim: pass "+at.pass+", "+(at.leg?at.leg.replace("_"," ")+" ("+at.phase+")":at.phase)):(any?("foot trims (mm, + = up): "+Object.keys(tr).map(k=>k.replace("_"," ")+" "+(tr[k]>=0?"+":"")+tr[k].toFixed(1)).join(", ")):""); }
+  { const t=st.terrain, b=$("terr"), ph={up:"lifting",over:"stepping",down:"feeling for the floor",balance:"sharing the load",idle:"ready"}; terOn=!!t&&!t.leaving;
+    b.classList.toggle("now",terOn); b.disabled=locked||!(t||(st.state==="STANDING"&&!st.settling&&!st.autotrim&&!st.show&&!st.sit_pending)); b.textContent="Uneven terrain: "+(t?(t.leaving?"stopping":"on"):"off");
+    $("terrc").style.display=t?"grid":"none"; if(t&&performance.now()-terT>1200){ $("terrv").value=t.clearance; $("terro").textContent=t.clearance+" mm"; }
+    $("terrl").textContent=t?(t.blocked?"Stopped: "+t.blocked+". Let go of the stick, then try another way.":(ph[t.phase]||t.phase)+(t.reached===null?"":", last lift "+t.reached+" mm")+(t.level?", body "+Math.max(Math.abs(t.level[0]),Math.abs(t.level[1])).toFixed(1)+"\u00b0 off level":", no IMU: the body follows the ground")):"";
+    if(t) ["height","roll","pitch","yaw","level","gait","atrim"].forEach(k=>$(k).disabled=true); }
   $("warn").textContent=st.warnings.join(" | "); $("warn").title=st.warnings.join("\n");
   info.legs.forEach(n=>{
     const l=st.legs[n], tr=$("leg_"+n); if(!tr) return;
@@ -1018,9 +1028,40 @@ function stepWorld(){
   world.x+=(sp.vx*c-sp.vy*s)*dt; world.y+=(sp.vx*s+sp.vy*c)*dt;
   return true;
 }
+// Uneven terrain: a pad at every spot where a foot found the floor, kept in the world so the robot walks over them. z = mm over the floor it started on.
+let pads=[], padStep=-1, padSlow=0;
+function padCol(z,a){ const k=clamp(Math.abs(z)/20,0,1), m=(p,q)=>Math.round(p+(q-p)*k), g=[120,135,155], h=z>0?[245,165,36]:[60,150,255]; return "rgba("+m(g[0],h[0])+","+m(g[1],h[1])+","+m(g[2],h[2])+","+a+")"; }
+function stepPads(){
+  const t=st&&st.terrain; if(!t||!t.floor){ if(pads.length) dirty=true; pads=[]; padStep=-1; padSlow=0; return; }
+  padSlow+=(t.ref-padSlow)*0.3;
+  const on=pads.filter(p=>p.now&&st.legs[p.n].stance);                       // the standing feet do not move over the floor: they say exactly where the robot is
+  if(on.length>2&&t.steps===padStep){
+    let sa=0,ca=0,fx=0,fy=0,px=0,py=0; on.forEach(p=>{ const f=st.legs[p.n].pts.foot; fx+=f[0];fy+=f[1];px+=p.x;py+=p.y; }); const k=on.length; fx/=k;fy/=k;px/=k;py/=k;
+    on.forEach(p=>{ const f=st.legs[p.n].pts.foot, ax=f[0]-fx, ay=f[1]-fy, bx=p.x-px, by=p.y-py; sa+=ax*by-ay*bx; ca+=ax*bx+ay*by; });
+    world.h=Math.atan2(sa,ca); const c=Math.cos(world.h), s=Math.sin(world.h); world.x=px-(fx*c-fy*s); world.y=py-(fx*s+fy*c);
+  }
+  const add=ns=>ns.forEach(n=>{ const f=st.legs[n].pts.foot, ch=Math.cos(world.h), sh=Math.sin(world.h); pads.forEach(p=>{ if(p.n===n) p.now=false; });
+    pads.push({n:n,now:true,z:t.floor[n],x:world.x+f[0]*ch-f[1]*sh,y:world.y+f[0]*sh+f[1]*ch}); });
+  if(padStep<0||t.steps<padStep){ pads=[]; add(info.legs); } else if(t.steps>padStep&&t.landed.length) add(t.landed);
+  padStep=t.steps; if(pads.length>48) pads=pads.slice(-48);
+}
+const padF=p=>{ const ch=Math.cos(world.h), sh=Math.sin(world.h), dx=p.x-world.x, dy=p.y-world.y; return [dx*ch+dy*sh,-dx*sh+dy*ch]; };
+const mmText=z=>{ const v=Math.round(z); return (v>0?"+":"")+v; };
+function drawPads(c,W,H,dpr,over){
+  pads.forEach((p,i)=>{ const [x,y]=padF(p), lift=st.legs[p.n]&&!st.legs[p.n].stance; if(Math.hypot(x,y)>(over?430:600)) return;
+    const z=p.z-padSlow, a=p.now&&!lift?0.95:0.45*(0.35+0.65*i/pads.length), b=proj([x,y,-padSlow],W,H,dpr), q=proj([x,y,z],W,H,dpr);
+    if(Math.abs(p.z)>2){ c.strokeStyle=padCol(p.z,a*0.7); c.lineWidth=2*dpr; c.beginPath(); c.moveTo(b[0],b[1]); c.lineTo(q[0],q[1]); c.stroke(); }
+    c.fillStyle=padCol(p.z,a); c.beginPath(); for(let k=0;k<12;k++){ const r=proj([x+17*Math.cos(k*Math.PI/6),y+17*Math.sin(k*Math.PI/6),z],W,H,dpr); k?c.lineTo(r[0],r[1]):c.moveTo(r[0],r[1]); } c.closePath(); c.fill(); });
+}
+function padLabels(c,at,dpr,size){
+  c.font="700 "+size*dpr+"px system-ui,sans-serif"; c.textAlign="center"; c.textBaseline="top"; c.lineWidth=3*dpr; c.strokeStyle="#0b0e12"; c.lineJoin="round";
+  const v=st.terrain&&st.terrain.void;
+  pads.forEach(p=>{ if(!p.now) return; const q=at(p), t=p.n===v?"no floor":mmText(p.z); c.strokeText(t,q[0],q[1]+7*dpr); c.fillStyle=p.n===v?"#ef4a5a":"#e8edf4"; c.fillText(t,q[0],q[1]+7*dpr); });
+}
 function draw(){
   requestAnimationFrame(draw);
   if(stepWorld()) dirty=true;
+  if(st&&info&&dirty) stepPads();
   if(!dirty||!st||!info) return; dirty=false;
   drawView(view,false); drawTop(); drawGraph(); graphHead(); drawHorizon($("horizon")); drawHud();
 }
@@ -1033,7 +1074,7 @@ function drawView(cv,over){
   // ground grid: lines of a world-fixed 100 mm grid inside a 600 mm circle around the robot, drawn in the robot's footprint frame
   c.lineWidth=1*dpr;
   { const ch=Math.cos(world.h), sh=Math.sin(world.h), RG=over?430:600;
-    const toF=(wx,wy)=>{ const dx=wx-world.x, dy=wy-world.y; return [dx*ch+dy*sh, -dx*sh+dy*ch, 0]; };
+    const toF=(wx,wy)=>{ const dx=wx-world.x, dy=wy-world.y; return [dx*ch+dy*sh, -dx*sh+dy*ch, pads.length?-padSlow:0]; };
     const seg=(w1,w2)=>{ const a=proj(toF(w1[0],w1[1]),W,H,dpr), z=proj(toF(w2[0],w2[1]),W,H,dpr); c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(z[0],z[1]);c.stroke(); };
     for(let g=Math.ceil((world.x-RG)/100)*100; g<=world.x+RG; g+=100){
       const d=g-world.x, hl=Math.sqrt(Math.max(0,RG*RG-d*d)); c.strokeStyle=(Math.round(g/100)%5===0)?G1:G2; seg([g,world.y-hl],[g,world.y+hl]); }
@@ -1041,6 +1082,7 @@ function drawView(cv,over){
       const d=g-world.y, hl=Math.sqrt(Math.max(0,RG*RG-d*d)); c.strokeStyle=(Math.round(g/100)%5===0)?G1:G2; seg([world.x-hl,g],[world.x+hl,g]); }
   }
   // forward arrow on the ground
+  if(pads.length) drawPads(c,W,H,dpr,over);
   let a0=proj([0,0,0],W,H,dpr), a1=proj([260,0,0],W,H,dpr); c.strokeStyle=over?"#ffffff80":"#3b4757"; c.lineWidth=2*dpr; c.beginPath();c.moveTo(a0[0],a0[1]);c.lineTo(a1[0],a1[1]);c.stroke();
   // optional: the whole robot (body and feet) tipped as the IMU measures it, about the body centre; the ground grid stays level
   let tip=p=>p;
@@ -1079,12 +1121,14 @@ function drawView(cv,over){
     }});
   });
   items.sort((a,b)=>b.d-a.d).forEach(it=>it.f());
+  if(pads.length) padLabels(c,p=>{ const f=padF(p); return proj([f[0],f[1],p.z-padSlow],W,H,dpr); },dpr,over?15:12);
 }
 function drawTop(){
   const dpr=fit(topc), W=topc.width, H=topc.height, c=tctx; c.clearRect(0,0,W,H);
   const k=Math.min(H/640, W/800)*0.95, cx=W/2, cy=H/2;
   const T=p=>[cx+(-p[1])*k, cy-(p[0])*k];   // forward = up the screen, left = left
   const b=st.body, R=rpy(b.roll*Math.PI/180,b.pitch*Math.PI/180,b.yaw*Math.PI/180);
+  pads.forEach((p,i)=>{ const f=padF(p), q=T(f); c.fillStyle=padCol(p.z,p.now?0.9:0.45*(0.35+0.65*i/pads.length)); c.beginPath(); c.arc(q[0],q[1],17*k,0,6.3); c.fill(); });
   c.fillStyle="#2b333f"; c.strokeStyle="#566377"; c.lineWidth=1.5*dpr; c.beginPath();
   hexOrder().forEach((h,i)=>{const q=T(bodyToF(R,b,[h[0],h[1],0])); i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);}); c.closePath(); c.fill(); c.stroke();
   info.legs.forEach(n=>{
@@ -1093,6 +1137,7 @@ function drawTop(){
     c.strokeStyle=col; c.lineWidth=4*dpr; c.lineCap="round"; c.beginPath(); s.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])); c.stroke();
     c.fillStyle=l.stance?"#3ecf8e":"#f5a524"; c.beginPath(); c.arc(s[3][0],s[3][1],5*dpr,0,6.3); c.fill();
   });
+  if(pads.length) padLabels(c,p=>T(padF(p)),dpr,11);
   const f=T([140,0,0]), o=T([30,0,0]); c.strokeStyle="#ffcf5a"; c.lineWidth=3*dpr; c.beginPath(); c.moveTo(o[0],o[1]); c.lineTo(f[0],f[1]); c.stroke();
   // command arrow
   const m=st.cmd; if(Math.hypot(m[0],m[1])>0.02){ const a=T([m[0]*200,m[1]*200,0]), z=T([0,0,0]); c.strokeStyle="#fff"; c.lineWidth=2*dpr; c.beginPath(); c.moveTo(z[0],z[1]); c.lineTo(a[0],a[1]); c.stroke(); }

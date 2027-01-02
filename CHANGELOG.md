@@ -328,3 +328,32 @@ Setup files, same version: `deploy/99-hexstrider.rules` never set the FTDI laten
 - **Notes for builders**: what to do if the metal leg brackets are no longer sold, with the sizes to keep, in `hardware/`. Ideas only, nothing of it is built.
 - **Leg bracket drawing**: STEP and DXF files of the metal leg bracket, to have it cut and bent. Not made or tested yet.
 - **ROBOTIS FR11-H101K frames**: what changes in the hardware and in `config.json` when they replace the metal leg brackets and the coxa shells. Simulation only.
+
+## 0.8.0 - uneven terrain
+
+- **Uneven terrain** button in the Body tab, for rugs, thresholds and bumps. It switches to tripod, speed 0.5 and a body height of 110 mm, and puts everything back when it is switched off.
+- Each step: lift until the measured clearance is reached (30 mm, slider 20-40), swing, lower each foot until the servo loads say it presses on the floor, then share the load between all six feet for a moment. The foot trims are not changed.
+- The body is kept level and the heading held with the IMU. Without an IMU the body follows the ground.
+- A foot that finds no floor within 30 mm takes the step back and stops the walk until the stick is let go.
+- Recordings also hold the phase, foot forces and foot heights in this mode.
+- Docs: section 7.6. Stock levels are gone from the parts list.
+
+## 0.8.1 - floor map
+
+- In Uneven terrain mode the 3D view, the camera overlay and the top view show where each foot found the floor and how high it is, with a trail of the last steps. Display only.
+- From the first recording on the robot (a 20 mm obstacle, 33 steps): a foot that lands early gives way instead of tipping the body, and a step ends only when every foot presses on something.
+- The body no longer sinks and rises with each step (measured: 9 mm on average, up to 14): the weight is moved over smoothly, the sag of each leg is put in ahead of time, and the rest is corrected from the joint angles. In simulation 3-5 mm are left.
+- Recordings hold the IMU: roll, pitch, heading and acceleration.
+
+## 0.8.2 - course
+
+- **IMU heading had the wrong sign**: + is now a left turn, as the page and the script language always said. In Uneven terrain mode this made the heading hold turn the robot by up to 3.5 degrees per step instead of keeping it straight. Seen in a recording on the robot.
+- The heading hold switches itself off if the robot gets further off course three steps in a row.
+- Measured on the robot with 0.8.1 over the 20 mm obstacle: body height within 4 mm per step (9 mm before), roll and pitch mostly within 1 degree.
+
+## 0.8.3 - no more getting stuck
+
+- Uneven terrain: a change of direction could leave three feet 47 mm from home instead of 22. With one of them on an obstacle the robot then refused every further step ("the legs cannot reach any further"). The body move is now limited by where the standing feet are, and if there is no way on, the robot centers itself first. Seen in a recording on the robot.
+- Switching the mode off with feet away from home lifts them home instead of dragging them.
+- Measured on the robot with 0.8.2: heading within 1.2 degrees over 33 steps, forward and sideways.
+- Tested on the robot: 59 steps over a 20 mm obstacle in all directions, with changes of direction while a foot stood on it.

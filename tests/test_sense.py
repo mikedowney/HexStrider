@@ -75,7 +75,7 @@ class ImuTest(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path))
 
     def test_heading_unwraps(self):
-        m = self.make(); m.feed([(y, 0, 0, 0, 0, 9.8) for y in (170, 178, -174, -166)]); self.assertAlmostEqual(m.status()["heading"], 24, 1)
+        m = self.make(); m.feed([(y, 0, 0, 0, 0, 9.8) for y in (170, 178, -174, -166)]); self.assertAlmostEqual(m.status()["heading"], -24, 1)      # the sensor yaw rises when the robot turns right (walk of 2027-01-01)
         m.command({"type": "imu_zero"}); self.assertEqual(m.status()["heading"], 0)
 
     def test_damaged_settings_and_missing_port(self):

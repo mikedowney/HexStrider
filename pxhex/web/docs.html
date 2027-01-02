@@ -105,6 +105,7 @@ svg text{font-family:system-ui,sans-serif}
 <tr><td>Kinematics</td><td><code>pxhex/kinematics.py</code></td><td>Leg forward/inverse kinematics, frames, body pose transforms, joint limits.</td></tr>
 <tr><td>Scripts</td><td><code>pxhex/script.py</code></td><td>The script language: parser, runner inside the control loop, script files.</td></tr>
 <tr><td>Gait</td><td><code>pxhex/gait.py</code></td><td>Tripod, ripple and wave gaits: foot targets from a velocity command.</td></tr>
+<tr><td>Uneven terrain</td><td><code>pxhex/terrain.py</code></td><td>Slow tripod steps that feel for the floor (section 7.6).</td></tr>
 <tr><td>Robot</td><td><code>pxhex/robot.py</code></td><td>State machine, stand-up sequence, foot settle, current balancing, safety layer, telemetry snapshot.</td></tr>
 <tr><td>Drivers</td><td><code>pxhex/drivers.py</code>, <code>hwdriver.py</code>, <code>dynamixel.py</code>, <code>simbus.py</code></td><td>Simulated servos; the real Dynamixel Protocol 2.0 driver; the serial bus; an emulated servo bus for testing the real driver code.</td></tr>
 <tr><td>Interface</td><td><code>pxhex/server.py</code>, <code>pxhex/web/index.html</code>, <code>gamepad.py</code></td><td>HTTP + server-sent events, the single-page UI, the Bluetooth pad reader.</td></tr>
@@ -665,6 +666,24 @@ foot(s)   = R( -yaw&middot;s ) &middot; ( home - offset(s) )</div>
 <h3>7.5 Joint-speed limiter</h3>
 <p>The IK output is not sent directly: each joint may move at most <span class="m">250 deg/s &times; dt</span> per tick toward the target (300 deg/s in the simulator). If any joint is clipped, "joint speed limiter active" is shown. The limiter protects against a sudden large target (for instance after a pose change) without relying on the servo's own motion profile, which is set to zero so the servo follows pxhex's plan directly.</p>
 
+<h3 id="terrain">7.6 Uneven terrain</h3>
+<p>For rugs, thresholds and bumpy ground: the <b>Uneven terrain</b> button in the Body tab. The normal walk assumes a flat floor: every foot goes back to the height found while standing up. With about 10 mm of sag in the standing legs, its 30 mm step gives only 16-20 mm of real clearance. This mode (<code>pxhex/terrain.py</code>) walks in tripod at speed 0.5 or less, with the body at 110 mm, and takes one step at a time:</p>
+<table>
+<tr><th>Phase</th><th>What happens</th></tr>
+<tr><td>up</td><td>The weight is first moved smoothly from six feet to three (0.22 s). Then three feet rise until their <b>measured</b> clearance over the spot they left reaches the foot lift setting (30 mm, adjustable 20-40), or a joint limit is reached.</td></tr>
+<tr><td>over</td><td>The feet swing forward while the body moves over the other three. In the same move the body returns to its height over the ground and is leveled with the IMU (at most 5&deg; against the ground). While the stick asks for no turn, the heading is held, by at most 3&deg; per step. If the robot gets further off course three steps in a row in spite of it, the hold is switched off.</td></tr>
+<tr><td>down</td><td>Each foot is lowered quickly to 12 mm over the level of the standing feet, then at 50 mm/s, and stops on its own when it presses on something: 2.5 N more than it read in the air, or lagging far behind its command. The standing legs ease off by what it carries. A foot that lands first gives way above 5 N.</td></tr>
+<tr><td>balance</td><td>The weight moves smoothly back to six feet, then the heights are trimmed until the feet share the load. A foot that hardly presses (under 1 N) is lowered until it does. Nothing is saved.</td></tr>
+</table>
+<p><b>Foot force.</b> The femur alone does not tell how hard a foot presses: a leg that reaches forward carries much of its load with the tibia. So both loads are used. The part that only comes from moving (0.075 % per deg/s femur, 0.12 % tibia, from a recorded walk) is taken off, and the leg's geometry turns the two torques into the vertical force at the foot (100 % load = about 1.5 Nm). Standing still, the six forces measured on the robot add up to 18.7 N; it weighs 22.4 N.</p>
+<p><b>Steady body.</b> A leg gives about 1 mm for each 0.54 N, so without correction the body sinks 7-14 mm every time three legs take over from six. The walk works out what each leg will carry, pushes it down by what it will give at the same moment, and steers what is left with the measured joint angles. It measures the stiffness of each leg on every step and keeps the better value while the mode is on. The body follows a change in floor height slowly, 40 % per step. Without the IMU it keeps its attitude over the standing feet.</p>
+<p><b>Balancing</b> leaves out changes that would only tilt or lift the body: these alter no load, and chasing them would make the body wander.</p>
+<p><b>Change of direction.</b> The body never moves farther than the standing feet allow: they end at most as far behind their home spots as the landing feet are ahead. If the legs cannot lift enough for the next step, the robot first centers itself over the standing feet and brings the others home, then goes on.</p>
+<p><b>No floor.</b> A foot that finds nothing within 35 mm below the others gets no weight. The step is taken back and the robot waits until the stick is let go. This should stop it at the top of a stair, but do not rely on it: keep the robot away from edges.</p>
+<p><b>How high can it step?</b> The knee and femur stops set the limit. With the body at 110 mm the worst leg can be lifted 68 mm at home, 55 mm at 15 mm of stride to each side and 41 mm at 30 mm. Take off about 10 mm for the sag. That is why the steps are short here (44 mm). On a long ramp a level body uses up this room, so clearance gets small.</p>
+<p><b>Floor map.</b> The 3D view, the robot on the camera picture and the top view show a pad where each foot found the floor, with its height in mm over the level where the mode was switched on; orange is higher, blue lower. Recent pads stay behind as a trail and the grid stays at the starting level. A foot that found nothing is labeled "no floor". The heights come from the measured joint angles and the IMU, and small errors add up over a long walk. Without an IMU only the differences between the six feet are shown. The map is for display; the walk does not use it.</p>
+<p>Recordings made in this mode also hold the phase, the six foot forces and the six foot heights. All recordings hold the IMU's roll, pitch, heading (degrees) and acceleration (m/s&sup2;); the columns are empty while the IMU is silent. Tested on the real robot over a 20 mm obstacle, forward, backward and sideways, with changes of direction while a foot stood on it: 59 steps without a stop, heading within about 2&deg;, roll and pitch within 1.6&deg; for 95 % of the time, body height within about 5 mm per step (0.8.3). Rugs, ramps and the drop-off are tested in simulation only.</p>
+
 <!-- ======================================================== 8 -->
 <h2 id="control">8 Control loop and state machine</h2>
 <p><code>Robot.run_loop</code> runs at 50 Hz (<code>hardware.control_hz</code>) in its own thread. Each <code>step(dt)</code>:</p>
@@ -833,6 +852,7 @@ d(trim_n)/dt = clamp( 0.005 mm/s per mA &middot; e_n ,  &plusmn;1.5 mm/s )</div>
 <tr><td>gait</td><td>name: tripod, ripple, wave</td><td></td></tr>
 <tr><td>speed</td><td>value 0.2 - 5</td><td></td></tr>
 <tr><td>pose</td><td>height, roll, pitch, yaw, shift_x, shift_y</td><td>only while standing</td></tr>
+<tr><td>terrain</td><td>on: true / false; clearance: 20-40</td><td>uneven terrain walking; to switch it on the robot must stand still on the floor</td></tr>
 <tr><td>autotrim, trim_clear</td><td></td><td>only while standing still</td></tr>
 <tr><td>record</td><td>on: true/false</td><td></td></tr>
 <tr><td>battery_reset</td><td></td><td>after fitting a fresh pack</td></tr>
@@ -953,6 +973,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>gait</td><td><code>name</code>, <code>step_height_mm</code> 30, <code>max_stride_mm</code> 60, <code>max_yaw_stride_deg</code> 16, <code>swing_time_s_min/max</code> 0.5/1.0, <code>stride_slew_mm_s</code> 150, <code>yaw_slew_deg_s</code> 100, <code>default_speed</code> 2.0, optional <code>swing_tangent_gain</code> 0.25, <code>swing_profile</code> hermite</td></tr>
 <tr><td>rise</td><td><code>staged</code>, <code>lift_mm</code> 10, <code>up_s</code> 0.9, <code>up_dps</code> 60 (longer than <code>up_s</code> for a leg with far to go), <code>center_s</code> 0.4, <code>down_s</code> 0.6, <code>push_s</code> 2.0, <code>balance</code> (equalise after standing)</td></tr>
 <tr><td>settle</td><td><code>enabled</code>, <code>lift_mm</code> 22, <code>up_s</code> 0.5, <code>hold_s</code> 0.1, <code>gap_s</code> 0.1</td></tr>
+<tr><td>terrain</td><td><code>speed</code> 0.5, <code>body_height_mm</code> 110, <code>stride_mm</code> 44, <code>yaw_stride_deg</code> 9, <code>clearance_mm</code> 30, <code>up_mm_s</code> 180, <code>over_s</code> 0.36, <code>down_mm_s</code> 130, <code>touch_mm_s</code> 50, <code>drop_mm</code> 35, <code>touch_n</code> 2.5, <code>balance_mm_s_per_n</code> 9, <code>balance_max_s</code> 0.6, <code>weight_n</code> 22.4, <code>leg_n_per_mm</code> 0.54, <code>hold_per_s</code> 6, <code>shift_s</code> 0.22; see section 7.6</td></tr>
 <tr><td>autotrim</td><td><code>gain_mm_s_per_ma</code> 0.005, <code>max_rate_mm_s</code> 1.5, <code>converge_spread</code> 0.08, <code>converge_hold_s</code> 2, <code>balance_timeout_s</code> 60, <code>stand_timeout_s</code> 20, <code>abort_ma</code> 1600, <code>max_trim_mm</code> 12</td></tr>
 <tr><td>safety</td><td><code>watchdog_s</code> 0.5, <code>max_joint_speed_dps</code> 300 (250 on hardware), <code>rise_speed_dps</code>, <code>rise_min_s</code> (plain-rise fallback), <code>ik_hold_fault_s</code> 1.0, <code>low_voltage_v</code> 6.5, <code>low_voltage_speed</code> 1.0, voltage and current warnings</td></tr>
 <tr><td>hardware</td><td><code>port</code> /dev/ttyDXL, <code>baud</code> 1000000, <code>expected_model</code> 1060, profile velocity/acceleration 0, <code>max_missed_cycles</code> 5, <code>verify_servo_config</code>, <code>zero_ticks</code> 2048, <code>max_enable_jump_deg</code> 3, <code>max_joint_speed_dps</code> 250, <code>control_hz</code> 50</td></tr>
@@ -979,10 +1000,11 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 
 <!-- ======================================================== 15 -->
 <h2 id="tests">15 Tests and tools</h2>
-<p>133 automated tests (<code>python3 -m unittest discover -s tests</code>, run from the <code>tests</code> folder; about 4 minutes). They need no hardware:</p>
+<p>240 automated tests (<code>python3 -m unittest discover -s tests</code>, run from the <code>tests</code> folder; about 4 minutes). They need no hardware:</p>
 <table>
 <tr><th>File</th><th>Covers</th></tr>
 <tr><td><code>test_kinematics.py</code></td><td>FK/IK round trips, branch, limits, frames, agreement with the old Interbotix numbers</td></tr>
+<tr><td><code>test_terrain.py</code></td><td>uneven terrain on a simulated robot with springy legs and floor contact (<code>terrainsim.py</code>): a 17 mm rug, a drop-off, heading hold, switching off</td></tr>
 <tr><td><code>test_gait.py</code></td><td>no slip in stance (straight, sideways, turning), joint-speed demand, all three gaits</td></tr>
 <tr><td><code>test_robot.py</code></td><td>state machine, safety, watchdog, pose commands, a long random-command fuzz run checking every invariant</td></tr>
 <tr><td><code>test_battery.py</code></td><td>battery estimate, per-leg limits against the measured stops, the stand-up sequence (limits, no sliding), re-plant, current balancing</td></tr>
@@ -1004,7 +1026,7 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <li><b>PS4 Bluetooth drops.</b> A diagnostic script (<code>bt_diag2.sh</code>) has not been run yet.</li>
 <li><b>Joint speed at high speed settings.</b> Above about 1.3 to 2 the 250 deg/s limiter engages; real speed does not rise in proportion. The servo's Position P gain has not been tuned.</li>
 <li><b>Tibia maximum</b> per leg is a fixed value; making it depend on the femur angle would allow a little more reach.</li>
-<li><b>Camera and IMU</b> (BNO085 in UART-RVC mode on GPIO5; Camera Module 3 Wide NoIR) are shown on the page. The robot does not react to the IMU yet: tip protection, body leveling and heading hold are the next steps.</li>
+<li><b>Camera and IMU</b> (BNO085 in UART-RVC mode on GPIO5; Camera Module 3 Wide NoIR) are shown on the page. The robot reacts to the IMU only in Uneven terrain mode (body level, heading hold). There is no tip protection yet, and the normal walk does not use it.</li>
 <li><b>No web authentication</b> (see section 14).</li>
 </ul>
 
@@ -1053,6 +1075,10 @@ sudo systemctl disable pxhex       # do not start at boot</code></pre>
 <tr><td>0.7.4</td><td>Clear fault restarts an overloaded servo. A pose left by a script no longer holds a high load until a servo locks itself. E-STOP and the page stay quick when servos are silent. Switching the servo power off is recognized.</td></tr>
 <tr><td>0.7.5</td><td>Zoom for the camera, in the Camera Settings tab.</td></tr>
 <tr><td>0.7.7</td><td>Pan and tilt for the zoomed camera picture.</td></tr>
+<tr><td>0.8.0</td><td>Uneven terrain mode: every foot feels for the floor, the load is shared after each step, body level and heading held with the IMU.</td></tr>
+<tr><td>0.8.1</td><td>Floor map in the 3D and top views: the floor height found by each foot. Steady body height, IMU in recordings.</td></tr>
+<tr><td>0.8.2</td><td>IMU heading had the wrong sign; the heading hold turned the robot instead of keeping it straight.</td></tr>
+<tr><td>0.8.3</td><td>Uneven terrain: no longer gets stuck after a change of direction on an obstacle.</td></tr>
 <tr><td>Hardware, January 2027</td><td>Printed spider shell added to the <code>hardware</code> folder. New pictures of the whole robot, and exploded views that name every part and screw. The servo name is now written in full: XL430-W250-T. The program is unchanged.</td></tr>
 </table>
 <p class="sub">Source: the <code>pxhex</code> folder on the Pi (<code>/home/pibot/pxhex</code>) and its copy in the Robotics folder on the PC. The README in that folder has the detailed change notes.</p>

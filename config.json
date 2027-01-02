@@ -246,6 +246,26 @@
     "hold_s": 0.1,
     "gap_s": 0.1
   },
+  "terrain": {
+    "_comment": "Uneven terrain walking (Body tab): short slow tripod steps, every foot feels for the floor. clearance_mm = real foot clearance aimed for (20-40). touch_n = extra force that counts as floor contact. drop_mm = how far down a foot may look for the floor.",
+    "speed": 0.5,
+    "body_height_mm": 110.0,
+    "stride_mm": 44.0,
+    "yaw_stride_deg": 9.0,
+    "clearance_mm": 30.0,
+    "up_mm_s": 180.0,
+    "over_s": 0.36,
+    "down_mm_s": 130.0,
+    "touch_mm_s": 50.0,
+    "drop_mm": 35.0,
+    "touch_n": 2.5,
+    "balance_mm_s_per_n": 9.0,
+    "balance_max_s": 0.6,
+    "weight_n": 22.4,
+    "leg_n_per_mm": 0.54,
+    "hold_per_s": 6.0,
+    "shift_s": 0.22
+  },
   "autotrim": {
     "_comment": "Femur-current equaliser (last step of standing up, and the Auto-trim button). Tuned for a quick stand-up: 0.5.11.",
     "gain_mm_s_per_ma": 0.008,

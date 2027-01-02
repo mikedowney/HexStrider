@@ -558,6 +558,7 @@ class ScriptRunner(object):
             if not r.armed: raise CommandError("motion is locked: confirm with YES in the web page first")
             if r.state == "FAULT": raise CommandError("clear the fault first")
             if r.show is not None: raise CommandError("stop the %s first" % r.show["name"])
+            if r.terrain is not None: raise CommandError("switch off Uneven terrain first (Body tab)")
             self.id += 1
             self.name, self.error, self.line, self.state = str(name)[:80], None, 0, "running"
             self.log, self.vars, self.locals, self.during, self.time, self.walk = [], {"timed_out": 0.0}, [], [], 0.0, None
@@ -630,7 +631,7 @@ class ScriptRunner(object):
         if self.body: self._body({k: t.at() for k, t in self.body.items()}, 0.0)         # the body stays where it is
         if r.state == "STANDING":
             n = 0.0
-            while r.gait.moving and n < 6.0: n += self.dt; yield
+            while r.walking and n < 6.0: n += self.dt; yield
             if self.layered:
                 self._home(0.8)
                 while self.layered: yield
@@ -758,7 +759,7 @@ class ScriptRunner(object):
         if n == "speed_now": return float(r.speed_mm_s)
         if n == "height_now": return float(r.pose.z)
         if n == "standing": return 1.0 if r.state == "STANDING" else 0.0
-        if n == "walking": return 1.0 if r.state == "STANDING" and r.gait.moving else 0.0
+        if n == "walking": return 1.0 if r.state == "STANDING" and r.walking else 0.0
         if n == "on_stand": return 1.0 if r.feet_loaded is False else 0.0
         if n == "on_floor": return 1.0 if r.feet_loaded is True else 0.0
         raise ScriptError("%s has no value yet: set it first" % n)
@@ -813,7 +814,7 @@ class ScriptRunner(object):
     def _still(self):
         """Walking, if any, comes to a halt."""
         r = self.r; self.walk = None; r.cmd = (0.0, 0.0, 0.0); n = 0.0
-        while r.state == "STANDING" and r.gait.moving:
+        while r.state == "STANDING" and r.walking:
             n += self.dt
             if n > 10.0: raise ScriptError("the robot does not stop walking")
             yield

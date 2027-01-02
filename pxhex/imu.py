@@ -160,8 +160,8 @@ class Imu(object):
         with self.lock:
             self.bad += bad
             for f in frames:
-                if self.last_yaw is not None:
-                    self.heading += (f[0] - self.last_yaw + 180.0) % 360.0 - 180.0
+                if self.last_yaw is not None:           # the sensor counts clockwise; + is a left turn here, like everywhere else in the program
+                    self.heading -= (f[0] - self.last_yaw + 180.0) % 360.0 - 180.0
                 self.last_yaw = f[0]
                 self.recent.append((now, f))
 

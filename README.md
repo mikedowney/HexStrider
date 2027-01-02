@@ -20,8 +20,9 @@ Internally the code, folder, systemd unit and settings directory are still calle
 - **Web interface** on port 8080: touch joysticks, keyboard control, a live 3D model of the robot, a supply voltage and current graph with a battery estimate, a table of all 18 servos (position, error, load, temperature), an event log and a walk recorder. It fits one screen and has a phone layout.
 - **Gamepad**: a Bluetooth PS4 pad paired with the Pi, read directly from `/dev/input/js0`. Buttons can be re-mapped from the page.
 - **Live camera** (Raspberry Pi camera, tested with Camera Module 3 Wide) in the main area of the page, or in its own tab on a phone. It runs only while someone is watching. Zoom with pan and tilt, focus, frame rate, size, exposure, shutter, gain, color and white balance can be set on the page.
-- **IMU tab** (BNO085): artificial horizon, roll, pitch and relative heading, an option to tilt the 3D robot with it, and a small horizon with the heading over the camera picture. Display only for now.
+- **IMU tab** (BNO085): artificial horizon, roll, pitch and relative heading, an option to tilt the 3D robot with it, and a small horizon with the heading over the camera picture.
 - **Three gaits**: tripod, ripple and wave, with adjustable speed, body height, roll, pitch and yaw.
+- **Uneven terrain** mode for rugs and bumps: slow tripod steps with more foot lift, every foot feels for the floor through the servo loads, all six share the load after each step, and the IMU keeps the body level and the heading straight.
 - **Poses**: Stand, Sit (belly on the floor), Curl and sleep (legs tucked in tight and servos off, for a robot on its stand or being carried), Sky (all six legs straight up) and Service (legs straight out, to reach screws and cables). From standing: Wave and four dances (Dance, Twist, Hula, Tap) with a tempo slider.
 - **Scripts**: a tab for small text programs that drive everything the page can, plus single feet and joints, formulas, sensors and recordings, so new moves can be tried without installing a new version. Six examples are included.
 - **Stand-up and sit-down** sequences that start from the measured joint positions, then re-plant the feet and balance the load across the six femur servos using their load readings.
@@ -261,6 +262,7 @@ hardware/               printed body parts (STL, 3MF) with print settings and sc
 deploy/                 udev rule, systemd unit template, fallback Wi-Fi tool
 pxhex/kinematics.py     leg and body kinematics
 pxhex/gait.py           tripod, ripple and wave gaits
+pxhex/terrain.py        uneven terrain walking
 pxhex/robot.py          state machine, safety layer, control loop, stand-up and balancing
 pxhex/hwdriver.py       real servo driver
 pxhex/dynamixel.py      Dynamixel protocol 2.0 and the serial port
@@ -283,7 +285,8 @@ CHANGELOG.md            version history
 - A pause between step cycles was seen once while walking. The cause has not been found.
 - The PS4 pad over Bluetooth sometimes drops.
 - Above a speed setting of roughly 1.3 to 2 the joint-speed limiter engages and real speed does not rise in proportion. The servo's Position P gain has not been tuned.
-- The IMU is display only: no tip protection, leveling or heading hold yet.
+- The IMU is used only in Uneven terrain mode (leveling, heading hold). There is no tip protection.
+- Uneven terrain: on a long ramp the foot clearance gets small, because the body is kept level.
 - No web authentication: anyone on the same network can drive the robot and see the camera.
 
 The full list is section 16 of the documentation page.

@@ -22,6 +22,7 @@ import time
 
 from .kinematics import Geometry, BodyPose, IKError
 from .battery import PowerModel, BatteryEstimator
+from .terrain import TerrainWalk
 from .gait import GaitEngine, GAITS
 from .script import ScriptRunner
 
@@ -109,6 +110,7 @@ class Robot(object):
         self.lowv_speed = float(s.get("low_voltage_speed", 1.0))         # ... to this, until the person lifts the limit
         self.lowv = None               # lowest voltage seen since the limit came on, or None
         self._lowv_n = 0
+        self.terrain = None            # uneven terrain walking (terrain.py) while it is switched on (state STANDING)
         self.show = None               # wave or dance in progress (state STANDING)
         self.tempo = 1.0               # speed of the dances, 0.6 - 1.5
         self.pose_show = None
@@ -204,6 +206,10 @@ class Robot(object):
         self.clip_recent = 0.0
         self.notes = []          # short event log shown in the UI
         self.stats = {"ticks": 0, "overruns": 0, "max_dt_ms": 0.0, "last_dt_ms": 0.0}
+
+    @property
+    def walking(self):
+        return self.gait.moving or (self.terrain is not None and self.terrain.busy)
 
     def set_lock(self, locked):
         with self.lock:
@@ -320,6 +326,8 @@ class Robot(object):
                 return self.cmd_speed(msg.get("value"))
             if kind == "pose":
                 return self.cmd_pose(msg)
+            if kind == "terrain":
+                return self.cmd_terrain(msg)
             if kind == "autotrim":
                 return self.cmd_autotrim()
             if kind == "trim_clear":
@@ -356,6 +364,8 @@ class Robot(object):
             for j in ("coxa", "femur", "tibia"):
                 head += ["%s_%s_cmd" % (n, j), "%s_%s_meas" % (n, j), "%s_%s_ma" % (n, j)]
         with open(path, "w") as f:
+            head += ["imu_roll", "imu_pitch", "imu_heading", "imu_ax", "imu_ay", "imu_az"]
+            head += ["terrain"] + ["%s_force_n" % n for n in self.geo.leg_order] + ["%s_foot_z" % n for n in self.geo.leg_order]
             f.write(",".join(head + ["script_line"]) + "\n")
             for i, r in enumerate(rows):
                 f.write(",".join(str(v) for v in r) + "\n")
@@ -379,6 +389,15 @@ class Robot(object):
                 row.append(round(math.degrees(c[j]), 1))
                 row.append(round(math.degrees(m[j]), 1) if m else "")
                 row.append(ma[j] if ma[j] is not None else "")
+        try:
+            s = self.imu.status() if self.imu is not None else {}
+        except Exception:                                      # an IMU problem must never disturb the robot
+            s = {}
+        row += [s["roll"], s["pitch"], s["heading"]] + list(s["accel"]) if s.get("ok") else [""] * 6       # degrees, m/s2; empty while the IMU is silent
+        tw = self.terrain                                      # uneven terrain: phase, foot forces (N) and commanded foot heights (mm)
+        row.append(tw.phase if tw else "")
+        row += [round(tw.force.f[n], 1) if tw and n in tw.force.f else "" for n in self.geo.leg_order]
+        row += [round(tw.p[n][2], 1) if tw else "" for n in self.geo.leg_order]
         row.append(self.script.line if self.script.running else "")
         return row
 
@@ -507,7 +526,7 @@ class Robot(object):
             self.feet_loaded = None; self._gr_t = 0.0
             return
         if self.state == "STANDING":
-            if self.gait.moving or self.settle is not None or self.autotrim is not None or self.show is not None or self.script.layered or self.script.body is not None:
+            if self.walking or self.settle is not None or self.autotrim is not None or self.show is not None or self.script.layered or self.script.body is not None:
                 self._gr_t = 0.0                       # keep the last answer while walking
                 return
             f = self._femur_ma()
@@ -562,7 +581,7 @@ class Robot(object):
         if self.state in (moving, there) and not (asleep and name == "curl"):
             return "already in the %s pose" % name
         if self.state == "STANDING" and self.feet_loaded is False:
-            if self.gait.moving or self.settle is not None or self.autotrim is not None or self.show is not None:
+            if self.walking or self.settle is not None or self.autotrim is not None or self.show is not None:
                 raise CommandError("stop moving first, then " + name)
             self.cmd = (0.0, 0.0, 0.0); self.sit_pending = False       # goes through the sitting pose (FOLD2 below)
         elif self.state not in ("SLEEP", "SCRIPTED") + FOLDED:
@@ -700,7 +719,9 @@ class Robot(object):
     def cmd_gait(self, name):
         if name not in GAITS:
             raise CommandError("unknown gait %r" % (name,))
-        if self.gait.moving:
+        if self.terrain is not None and name != "tripod":
+            raise CommandError("uneven terrain walks in tripod: switch it off first")
+        if self.walking:
             raise CommandError("stop walking before changing gait")
         self.gait.set_gait(name)
         self.gait.phase = 0.0
@@ -709,8 +730,67 @@ class Robot(object):
     def cmd_speed(self, v):
         if not _finite(v):
             raise CommandError("speed needs a number")
+        if self.terrain is not None and not self.terrain.leaving:
+            self.gait.speed = _clamp(float(v), 0.2, self.terrain.speed)
+            return "ok" if float(v) <= self.terrain.speed else "uneven terrain: speed limited to %.1f" % self.terrain.speed
         self.gait.speed = _clamp(float(v), 0.2, MAX_SPEED if self.lowv is None else self.lowv_speed)
         return "ok" if self.gait.speed >= float(v) or self.lowv is None else "low voltage: speed limited to %.2f" % self.lowv_speed
+
+    # ------------------------------------------------------------------ uneven terrain
+    def cmd_terrain(self, m):
+        """{"on": true/false} and/or {"clearance": mm}."""
+        if "clearance" in m and self.terrain is not None:
+            if not _finite(m["clearance"]):
+                raise CommandError("clearance must be a number")
+            self.terrain.clear = _clamp(float(m["clearance"]), *self.terrain.clear_range)
+        if "on" not in m:
+            if self.terrain is None:
+                raise CommandError("uneven terrain is off")
+            return "ok"
+        if not m["on"]:
+            if self.terrain is None:
+                return "already off"
+            self.terrain.leaving = True
+            return "going back to normal walking"
+        if self.terrain is not None:
+            self.terrain.leaving = False
+            return "already on"
+        if not self.armed:
+            raise CommandError("motion is locked: confirm with YES in the web page first")
+        if self.state != "STANDING":
+            raise CommandError("stand first")
+        if self.walking or self.settle is not None or self.autotrim is not None or self.show is not None or self.sit_pending:
+            raise CommandError("wait until the robot stands still")
+        if self.script.running or self.script.layered or self.script.body is not None:
+            raise CommandError("a script still holds the robot: let it finish first")
+        f = self._femur_ma()
+        if f is None:
+            raise CommandError("no servo loads available, so the feet cannot feel the floor")
+        if self.feet_loaded is False:
+            raise CommandError("the feet are in the air: put the robot on the floor first")
+        t = TerrainWalk(self, self.cfg)
+        new = self.pose_target.copy(); new.z = _clamp(max(t.height, new.z), *self.geo.height_range); new.roll = new.pitch = new.yaw = new.x = new.y = 0.0
+        t.saved = {"speed": self.gait.speed, "gait": self.gait.name, "z": self.pose_target.z}
+        t.start(dict((n, (h[0], h[1], self.trim_cur[n])) for n, h in ((n, self.geo.home_foot(n)) for n in self.geo.leg_order)))
+        self._home_joints(new)
+        self.pose_target = new
+        self.gait.set_gait("tripod"); self.gait.reset()
+        self.gait.speed = min(self.gait.speed, t.speed) if self.lowv is not None else t.speed
+        self.terrain = t
+        self._note("uneven terrain on: tripod, speed %.1f, body up to %d mm, about %d mm foot clearance; every foot feels for the floor" % (t.speed, round(new.z), round(t.clear)))
+        return "uneven terrain on"
+
+    def _terrain_end(self, why="off"):
+        t = self.terrain
+        if t is None:
+            return
+        self.terrain = None
+        if t.saved:
+            self.gait.set_gait(t.saved["gait"])
+            self.gait.speed = t.saved["speed"] if self.lowv is None else min(t.saved["speed"], self.lowv_speed)
+            self.pose_target.z = t.saved["z"]
+        self.gait.reset()
+        self._note("uneven terrain %s: back to %s, speed %.1f" % (why, self.gait.name, self.gait.speed))
 
     def _low_voltage_step(self, v):
         """The supply sagged below low_voltage_v (two readings in a row, 40 ms): keep the speed down until the person lifts the limit.
@@ -744,7 +824,9 @@ class Robot(object):
             return "stopping"
         if self.state != "STANDING":
             raise CommandError("stand first, then " + name)
-        if self.gait.moving or self.settle is not None or self.autotrim is not None or self.sit_pending:
+        if self.terrain is not None:
+            raise CommandError("switch off Uneven terrain first, then " + name)
+        if self.walking or self.settle is not None or self.autotrim is not None or self.sit_pending:
             raise CommandError("stop moving first, then " + name)
         if self.lowv is not None:
             raise CommandError("low voltage: lift the speed limit first")
@@ -841,6 +923,8 @@ class Robot(object):
             raise CommandError("not standing")
         if self.autotrim is not None:
             raise CommandError("auto-trim is running")
+        if self.terrain is not None:
+            return "uneven terrain holds the body level"
         if self.show is not None:
             raise CommandError("busy: " + self.show["name"])
         new = self.pose_target.copy()
@@ -982,6 +1066,7 @@ class Robot(object):
                     self.driver.write_joints(self.q_cmd)       # keep holding the folded pose
                 if self.state != "STANDING":
                     self.autotrim = None
+                    self._terrain_end()
                     self.show = None
                     if self.state in ("SLEEP", "SITTING", "FAULT", "SCRIPTED") + FOLDING + FOLDED:
                         self.plant_off = {}; self.plant_rem = {}
@@ -1153,7 +1238,8 @@ class Robot(object):
                     feet[n] = (x, y, z + self.settle_lift * k)
                     stance[n] = False
                     if n in self.plant_rem:                                   # slide the foot home once it is clear of the floor
-                        w = max(0.0, min(1.0, (k - 0.25) / 0.35))
+                        far = math.hypot(*self.plant_off.get(n, (0.0, 0.0))) > 10.0      # a long way: wait until the leg has really let go of the floor
+                        w = max(0.0, min(1.0, (k - 0.55) / 0.4 if far else (k - 0.25) / 0.35))
                         self.plant_rem[n] = min(self.plant_rem[n], 1.0 - w * w * (3.0 - 2.0 * w))
         groups = [[n for n, o in GAITS["tripod"][1].items() if o == 0.0], [n for n, o in GAITS["tripod"][1].items() if o != 0.0]]
         for gi, names in enumerate(groups):
@@ -1198,6 +1284,8 @@ class Robot(object):
     def cmd_autotrim(self):
         if self.state != "STANDING":
             raise CommandError("stand first (and stop walking)")
+        if self.terrain is not None:
+            raise CommandError("uneven terrain finds the height of each foot itself: switch it off first")
         if self.settle is not None:
             raise CommandError("wait for the re-plant to finish")
         if self.show is not None:
@@ -1350,8 +1438,20 @@ class Robot(object):
         if self.t - self.cmd_time > self.watchdog_s or self.settle is not None or self.autotrim is not None or self.show is not None:
             cmd = (0.0, 0.0, 0.0)                              # watchdog: no recent command means stop; no walking while settling
         self._slew_pose(dt)
-        self.gait.update(cmd, dt)
-        feet, stance = self.gait.feet()
+        tw = self.terrain
+        if tw is not None:
+            feet, stance = tw.step((0.0, 0.0, 0.0) if self.sit_pending else cmd, dt)
+            if tw.leaving and not tw.busy and all(v == 0.0 for v in cmd):
+                self.trim_cur = dict((n, feet[n][2]) for n in feet)      # the normal walk takes over from these heights
+                off = dict((n, (feet[n][0] - self.geo.home_foot(n)[0], feet[n][1] - self.geo.home_foot(n)[1])) for n in feet)
+                self._terrain_end()
+                feet = dict((n, self.geo.home_foot(n)) for n in feet)
+                if max(math.hypot(*v) for v in off.values()) > 5.0:     # could not bring every foot home: lift them there, never drag them
+                    self.plant_off = off; self.plant_rem = dict((n, 1.0) for n in off)
+                    self.settle = {"t": -0.5, "phase": "groups"}              # after the body has come down to its normal height
+        else:
+            self.gait.update(cmd, dt)
+            feet, stance = self.gait.feet()
         if self.settle is not None:
             feet, stance = self._settle_feet(dt, feet, stance)
         if self.plant_off:                                       # feet planted off home while standing up: carried home during the re-plant
@@ -1365,7 +1465,7 @@ class Robot(object):
             if not keep:
                 self.plant_off = {}
         off = self._autotrim_step(dt) if self.autotrim is not None else {}
-        for n in self.geo.leg_order:                          # per-leg foot height trim (+ the leg being measured by auto-trim)
+        for n in self.geo.leg_order if tw is None else ():      # per-leg foot height trim (+ the leg being measured by auto-trim)
             d = self.trim[n] - self.trim_cur[n]
             self.trim_cur[n] += max(-6.0 * dt, min(6.0 * dt, d))
             dz = self.trim_cur[n] + off.get(n, 0.0)
@@ -1410,7 +1510,7 @@ class Robot(object):
             return
         self.stance = stance
         self._write_limited(q, dt)
-        if self.sit_pending and not self.gait.moving and self.show is None and not self.script.layered:
+        if self.sit_pending and not self.walking and self.show is None and not self.script.layered:
             self.sit_pending = False
             self._begin(dict((n, tuple(self.geo.sleep)) for n in self.geo.leg_order), "SITTING")
             self._note("sitting down")
@@ -1498,7 +1598,9 @@ class Robot(object):
                     warns.append("battery about %d%%: land and swap it soon" % bat["pct"])
                 elif bat["pct"] <= self.battery.warn_pct:
                     warns.append("battery low: about %d%%" % bat["pct"])
-            walking = self.state == "STANDING" and self.gait.moving
+            if self.terrain is not None and self.terrain.blocked:
+                warns.append("uneven terrain stopped: " + self.terrain.blocked)
+            walking = self.state == "STANDING" and self.walking
             return {"t": round(self.t, 2), "state": "WALKING" if walking else self.state, "fault": self.fault,
                     "torque": self.torque_on, "asleep": self.state == "CURLED" and not self.torque_on, "curl_loose": self.state == "CURLED" and self.curl_loose, "gait": self.gait.name, "speed_set": round(self.gait.speed, 2), "show": self.show["name"] if self.show else None, "tempo": round(self.tempo, 2), "script": self.script.status(),
                     "low_v": None if self.lowv is None else {"min_v": round(self.lowv, 1), "speed": self.lowv_speed},
@@ -1510,7 +1612,7 @@ class Robot(object):
                              "yaw": round(math.degrees(pose.yaw), 2)},
                     "target_height": round(self.pose_target.z, 1), "feet_loaded": self.feet_loaded,
                     "legs": legs, "warnings": warns, "notes": list(self.notes),
-                    "stats": dict(self.stats), "sit_pending": self.sit_pending,
+                    "stats": dict(self.stats), "sit_pending": self.sit_pending, "terrain": None if self.terrain is None else self.terrain.status(),
                     "transition": None if not self.tr else round(min(1.0, self.tr["t"] / self.tr["dur"]), 2),
                     "driver": dh, "battery": bat, "supply_a": round(self.supply_a, 2), "servo_a": round(self.servo_a, 2), "supply_peak_a": round(self.supply_peak_a, 2), "armed": self.armed, "recording": self.rec is not None, "settling": self.settle is not None or (self.autotrim is not None and self.autotrim.get("mode") == "stand"),
                     "autotrim": None if self.autotrim is None else {"phase": self.autotrim["phase"], "pass": self.autotrim["stage"] + 1, "mode": self.autotrim["mode"],
