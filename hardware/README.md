@@ -151,7 +151,7 @@ Every leg has two metal brackets, Interbotix IL-F2, bolted back to back at right
 - Leave room for the servo cables and for a screwdriver at the horn and idler screws, and check that the femur still reaches its joint limits.
 - Test one leg on a stand before the robot walks on it, and have someone qualified check the design.
 
-**Option 3: ROBOTIS hinge frames, FR11-H101K, without the printed shells.** These are made for the XL430 and are still listed by ROBOTIS ([product page](https://robotis.us/products/fr11-h101k-set), $31.40 for each set, sold out on 2027-01-01). Nobody has built this either. The sizes below were measured in the CAD model of a ROBOTIS arm that uses this kind of frame, so check yours.
+**Option 3: ROBOTIS hinge frames, FR11-H101K, without the printed shells.** These are made for the XL430 and are still listed by ROBOTIS ([product page](https://robotis.us/products/fr11-h101k-set), $31.40 for each set). Nobody has built this either. The sizes below were measured in the CAD model of a ROBOTIS arm that uses this kind of frame, so check yours.
 
 | | IL-F2 | ROBOTIS frame |
 |---|---|---|
